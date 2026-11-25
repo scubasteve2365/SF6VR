@@ -59,6 +59,8 @@
 #include "utility/FunctionHook.hpp"
 #include "utility/Module.hpp"
 #include "utility/Memory.hpp"
+
+#include "vr/SF6Lab.hpp" // SF6VR feasibility lab
 #include "utility/Registry.hpp"
 #include "utility/ScopeGuard.hpp"
 
@@ -178,8 +180,12 @@ void VR::on_view_get_size(REManagedObject* scene_view, float* result) {
                             window_width = get_hmd_width() + 1;
                             window_height = get_hmd_height() + 1;
 
-                            spdlog::info("[VR] Previous backbuffer size: {}x{}", backbuffer_size[0], backbuffer_size[1]);
-                            spdlog::info("[VR] Backbuffer size inconsistency detected, resetting backbuffer size to {}x{}", window_width, window_height);
+                            // SF6VR: rate-limited. On SF6 this fires thousands of times a second (400 MB of log in minutes).
+                            static uint64_t s_inconsistency_logs = 0;
+                            if (++s_inconsistency_logs <= 5 || s_inconsistency_logs % 100000 == 0) {
+                                spdlog::info("[VR] Previous backbuffer size: {}x{} (message {})", backbuffer_size[0], backbuffer_size[1], s_inconsistency_logs);
+                                spdlog::info("[VR] Backbuffer size inconsistency detected, resetting backbuffer size to {}x{}", window_width, window_height);
+                            }
 
                             // m_backbuffer_inconsistency gets set to false on device reset.
                         }
@@ -2950,6 +2956,16 @@ void VR::on_pre_begin_rendering(void* entry) {
         return;
     }
 
+    {
+        // SF6VR lab: remember the game tick this render starts from; cap stereo pairs at the pace rate (left eyes)
+        auto& lab = sf6lab::Lab::get();
+        ++lab.renders;
+        lab.render_tick[(m_frame_count + 1) % lab.render_tick.size()] = lab.ticks.load();
+        if ((m_frame_count + 1) % 2 == m_left_eye_interval) {
+            lab.cap_wait();
+        }
+    }
+
     m_in_render = true;
 
     // Use the gamepad/motion controller sticks to lerp the standing origin back to the center
@@ -3198,6 +3214,45 @@ void VR::on_end_rendering(void* entry) {
 
         m_in_render = false;
         inside_on_end = false;
+
+        // SF6VR lab: tick pacing. One more stereo pair from the same game tick when the pacing credit says so.
+        // The left eye of the extra pair runs the same render pass with inside_on_end off, so it gets a fresh head
+        // pose and xrWaitFrame like any left eye; its own EndRendering then renders the right eye above (nested).
+        auto& lab = sf6lab::Lab::get();
+        static bool s_in_extra_pair = false; // the extra pair's own right eye comes back through here: no accounting
+
+        if (!s_in_extra_pair) {
+            lab.after_normal_pair();
+        }
+
+        if (!s_in_extra_pair && lab.want_extra_pair()) {
+            ++lab.extra_pairs;
+            s_in_extra_pair = true;
+
+            sdk::renderer::wait_rendering();
+            sdk::renderer::begin_update_primitive();
+
+            if (begin_update_effect != nullptr) {
+                begin_update_effect->func(begin_update_effect->entry);
+            }
+
+            if (end_update_effect != nullptr) {
+                end_update_effect->func(end_update_effect->entry);
+            }
+
+            if (prerender_gui != nullptr) {
+                prerender_gui->func(prerender_gui->entry);
+            }
+
+            for (auto func : chain) {
+                func->func(func->entry);
+            }
+
+            restore_camera();
+            m_in_render = false;
+            inside_on_end = false;
+            s_in_extra_pair = false;
+        }
     }
 }
 
@@ -3234,6 +3289,15 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
     }
 
     switch (hash) {
+        case "UpdateBehavior"_fnv: {
+            // SF6VR lab: one game tick
+            auto& lab = sf6lab::Lab::get();
+            if (const auto f = lab.force_max_fps.load(); f > 0.0f && sdk::Application::get_max_fps() != f) {
+                sdk::Application::set_max_fps(f);
+            }
+            lab.on_tick(sdk::Application::get_max_fps());
+            break;
+        }
         case "UpdateHID"_fnv:
             on_pre_update_hid(entry);
             break;

@@ -8,6 +8,10 @@
 
 #include "D3D12Component.hpp"
 
+#include <../../directxtk12-src/Inc/ScreenGrab.h>
+#include <wincodec.h>
+#include "SF6Lab.hpp" // SF6VR feasibility lab
+
 namespace vrmod {
 vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
     if (m_openvr.left_eye_tex[0].texture == nullptr || m_force_reset) {
@@ -60,6 +64,76 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
 
     auto runtime = vr->get_runtime();
     const auto frame_count = vr->m_render_frame_count;
+
+    // SF6VR lab: which game tick each eye came from, and a both-eye snapshot on request.
+    {
+        auto& lab = sf6lab::Lab::get();
+        const bool left = frame_count % 2 == vr->m_left_eye_interval;
+        const auto tick = lab.render_tick[frame_count % lab.render_tick.size()].load();
+
+        if (left) {
+            lab.left_eye_tick = tick;
+            ++lab.pairs;
+        } else if (tick != lab.left_eye_tick) {
+            ++lab.eye_mismatch;
+        }
+
+        static std::array<ComPtr<ID3D12Resource>, 2> snap_tex{};
+        static d3d12::CommandContext snap_cmds{};
+        static bool snap_cmds_ready = false;
+        const auto st = lab.snap_state.load();
+
+        if ((st == 1 && left) || (st == 2 && !left)) {
+            const int ei = left ? 0 : 1;
+            const auto bb_desc = eye_texture->GetDesc();
+
+            if (!snap_cmds_ready) {
+                snap_cmds_ready = snap_cmds.setup(L"SF6VR snapshot");
+            }
+
+            auto& tex = snap_tex[ei];
+            if (tex == nullptr || tex->GetDesc().Width != bb_desc.Width || tex->GetDesc().Height != bb_desc.Height || tex->GetDesc().Format != bb_desc.Format) {
+                tex.Reset();
+                D3D12_RESOURCE_DESC d = bb_desc;
+                d.Flags = D3D12_RESOURCE_FLAG_NONE;
+                D3D12_HEAP_PROPERTIES hp{};
+                hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+                if (FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &d, D3D12_RESOURCE_STATE_COMMON, nullptr, IID_PPV_ARGS(&tex)))) {
+                    spdlog::error("[SF6LAB] snapshot: could not create the copy texture");
+                    tex.Reset();
+                }
+            }
+
+            if (tex != nullptr && snap_cmds_ready) {
+                snap_cmds.wait(INFINITE);
+                snap_cmds.copy(eye_texture.Get(), tex.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_COMMON);
+                snap_cmds.execute();
+                snap_cmds.wait(INFINITE);
+            }
+
+            lab.snap_tick[ei] = tick;
+            lab.snap_state = left ? 2 : 3;
+
+            if (!left) {
+                CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+                const auto dir = sf6lab::Lab::data_dir() / "snapshots";
+                std::error_code ec{};
+                std::filesystem::create_directories(dir, ec);
+
+                for (int i = 0; i < 2; ++i) {
+                    if (snap_tex[i] == nullptr) {
+                        continue;
+                    }
+                    const auto png = dir / (lab.snap_stem + (i == 0 ? "_left.png" : "_right.png"));
+                    const auto hr = DirectX::SaveWICTextureToFile(command_queue, snap_tex[i].Get(), GUID_ContainerFormatPng, png.wstring().c_str(),
+                        D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON, &GUID_WICPixelFormat24bppBGR);
+                    spdlog::info("[SF6LAB] snapshot {} {} (game tick {}, {} x {})", SUCCEEDED(hr) ? "saved" : "FAILED", png.string(),
+                        lab.snap_tick[i], snap_tex[i]->GetDesc().Width, snap_tex[i]->GetDesc().Height);
+                }
+                lab.snap_state = 0;
+            }
+        }
+    }
 
     // If m_frame_count is even, we're rendering the left eye.
     if (frame_count % 2 == vr->m_left_eye_interval) {
