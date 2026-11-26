@@ -39,6 +39,36 @@ struct Lab {
     std::atomic<uint64_t> renders{0};
 
     std::atomic<float> pace_hz{0.0f};
+    // wait for the render thread after each right eye, so the next game tick never runs while an eye of this tick is
+    // still being drawn (SF6 renders on its own thread, one frame behind; RE_NOTES 2026-11-26). Lab: "syncrender 0/1"
+    std::atomic<bool> sync_render{true};
+    std::atomic<uint64_t> presents{0};
+    uint64_t present_offset{0};          // eye images presented (render thread)
+    std::atomic<uint64_t> sync_waits{0}, sync_timeouts{0}, sync_wait_us{0};
+    // Main thread, before a game tick: wait until every eye started so far has been presented (50 ms at most)
+    void wait_presents_before_tick() {
+        if (!sync_render.load() || pace_hz.load() <= 0.0f) {
+            return;
+        }
+        // renders that never present (before VR was ready) are carried as an offset after a timeout
+        const auto target = renders.load() - present_offset;
+        if (presents.load() >= target) {
+            return;
+        }
+        ++sync_waits;
+        const auto t0 = std::chrono::steady_clock::now();
+        while (presents.load() < target) {
+            if (std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(50)) {
+                ++sync_timeouts;
+                present_offset += target - presents.load();
+                spdlog::info("[SF6LAB] render sync timeout: {} renders not presented after 50 ms, carried as offset {}", target - presents.load(), present_offset);
+                break;
+            }
+            YieldProcessor();
+            SwitchToThread();
+        }
+        sync_wait_us += (uint64_t)std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - t0).count();
+    }
     std::atomic<float> force_max_fps{0.0f};
     // build 1: pacing follows the headset by default; a lab "pace"/"maxfps" command overrides it
     std::atomic<bool> lab_override{false};
@@ -132,6 +162,28 @@ struct Lab {
         deadline.QuadPart += period;
     }
 
+    // lab trace: 'trace' command records the next 600 events (B = BeginRendering on the main thread with frame count and
+    // tick, U = UpdateBehavior tick, P = present with the frame count it uses and the tick it assigns) and logs them
+    struct TraceEv { char k; uint32_t thread; uint64_t fc; uint64_t tick; int64_t t_us; };
+    std::array<TraceEv, 600> trace{};
+    std::atomic<int> trace_n{-1};
+    std::mutex trace_mtx{};
+    void tr(char k, uint64_t fc, uint64_t tick) {
+        if (trace_n.load() < 0) return;
+        std::scoped_lock _{trace_mtx};
+        const int n = trace_n.load();
+        if (n < 0 || n >= (int)trace.size()) return;
+        LARGE_INTEGER now{}, f{}; QueryPerformanceCounter(&now); QueryPerformanceFrequency(&f);
+        trace[n] = TraceEv{k, GetCurrentThreadId(), fc, tick, now.QuadPart * 1000000 / f.QuadPart};
+        trace_n = n + 1;
+        if (n + 1 == (int)trace.size()) {
+            std::string out{};
+            for (auto& e : trace) out += fmt::format("{}{}:{}:{}@{} ", e.k, e.thread % 1000, e.fc, e.tick, e.t_us % 100000000);
+            spdlog::info("[SF6LAB] TRACE {}", out);
+            trace_n = -1;
+        }
+    }
+
     std::atomic<int> snap_state{0}; // 0 idle, 1 wanted (waiting for a left eye), 2 left copied, 3 both copied
     uint64_t snap_tick[2]{};
     std::string snap_stem{};
@@ -163,6 +215,8 @@ struct Lab {
             spdlog::info("[SF6LAB] {:.2f} s: game ticks {:.1f}/s, stereo pairs {:.1f}/s (extra {:.1f}/s), pairs with eyes from different ticks {}, renders {:.1f}/s, cap wait {:.2f} ms per pair, MaxFps {:.0f}, pace {:.0f} Hz",
                 span, (t - s_ticks) / span, (p - s_pairs) / span, (e - s_extra) / span, m - s_mismatch, (r - s_renders) / span,
                 (p - s_pairs) > 0 ? (double)(w - s_wait) / 1000.0 / (double)(p - s_pairs) : 0.0, current_max_fps, pace_hz.load());
+            spdlog::info("[SF6LAB] render sync {}: waits {}, timeouts {}, {:.2f} ms waited per second, presents {} renders {}",
+                sync_render.load() ? "on" : "off", sync_waits.load(), sync_timeouts.load(), sync_wait_us.exchange(0) / 1000.0 / span, presents.load(), renders.load());
             // SF6's fights move one fight frame per game tick, so game speed = ticks per second / 60
             const double speed = (t - s_ticks) / span / 60.0;
             if (pace_hz.load() > 0.0f) {
@@ -232,6 +286,12 @@ struct Lab {
                 lab_override = true;
                 force_max_fps = std::stof(l.substr(7));
                 spdlog::info("[SF6LAB] cmd maxfps {}", force_max_fps.load());
+            } else if (l.rfind("syncrender ", 0) == 0) {
+                sync_render = l.substr(11) != "0";
+                spdlog::info("[SF6LAB] cmd syncrender {}", sync_render.load());
+            } else if (l.rfind("trace", 0) == 0) {
+                trace_n = 0;
+                spdlog::info("[SF6LAB] cmd trace");
             } else if (l.rfind("snap", 0) == 0) {
                 snap_stem = fmt::format("snap_{}", std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
                 snap_state = 1;

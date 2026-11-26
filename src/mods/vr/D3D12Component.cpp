@@ -70,6 +70,8 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         auto& lab = sf6lab::Lab::get();
         const bool left = frame_count % 2 == vr->m_left_eye_interval;
         const auto tick = lab.render_tick[frame_count % lab.render_tick.size()].load();
+        lab.tr('P', frame_count, tick);
+        ++lab.presents;
 
         if (left) {
             lab.left_eye_tick = tick;

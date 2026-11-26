@@ -2986,6 +2986,7 @@ void VR::on_pre_begin_rendering(void* entry) {
         auto& lab = sf6lab::Lab::get();
         ++lab.renders;
         lab.render_tick[(m_frame_count + 1) % lab.render_tick.size()] = lab.ticks.load();
+        lab.tr('B', m_frame_count + 1, lab.ticks.load());
         if ((m_frame_count + 1) % 2 == m_left_eye_interval) {
             lab.cap_wait();
         }
@@ -3244,6 +3245,7 @@ void VR::on_end_rendering(void* entry) {
         // The left eye of the extra pair runs the same render pass with inside_on_end off, so it gets a fresh head
         // pose and xrWaitFrame like any left eye; its own EndRendering then renders the right eye above (nested).
         auto& lab = sf6lab::Lab::get();
+
         static bool s_in_extra_pair = false; // the extra pair's own right eye comes back through here: no accounting
 
         if (!s_in_extra_pair) {
@@ -3321,7 +3323,9 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
             if (const auto f = lab.force_max_fps.load(); f > 0.0f && sdk::Application::get_max_fps() != f) {
                 sdk::Application::set_max_fps(f);
             }
+            lab.wait_presents_before_tick();
             lab.on_tick(sdk::Application::get_max_fps());
+            lab.tr('U', m_frame_count, lab.ticks.load());
             break;
         }
         case "UpdateHID"_fnv:
