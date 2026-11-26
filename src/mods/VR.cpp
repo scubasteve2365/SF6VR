@@ -62,6 +62,7 @@
 
 #include "vr/SF6Lab.hpp" // SF6VR feasibility lab
 #include "../SF6Startup.hpp"
+#include "vr/SF6Online.hpp"
 #include "utility/Registry.hpp"
 #include "utility/ScopeGuard.hpp"
 
@@ -3311,6 +3312,11 @@ void VR::on_wait_rendering(void* entry) {
 }
 
 void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
+    // SF6VR: the online block is installed whether or not VR starts (offline single player only)
+    if (hash == "UpdateBehavior"_fnv) {
+        sf6vr::Online::get().install(); // once
+    }
+
     if (!get_runtime()->loaded) {
         return;
     }
