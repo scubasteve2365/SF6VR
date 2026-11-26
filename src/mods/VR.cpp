@@ -3317,6 +3317,7 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
         case "UpdateBehavior"_fnv: {
             // SF6VR lab: one game tick
             auto& lab = sf6lab::Lab::get();
+            lab.follow_headset((get_runtime()->is_openxr() && m_openxr->ready() && is_hmd_active()) ? (int64_t)m_openxr->frame_state.predictedDisplayPeriod : 0);
             if (const auto f = lab.force_max_fps.load(); f > 0.0f && sdk::Application::get_max_fps() != f) {
                 sdk::Application::set_max_fps(f);
             }

@@ -15,6 +15,7 @@
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <cmath>
 #include <array>
 #include <vector>
 #include <Windows.h>
@@ -39,6 +40,57 @@ struct Lab {
 
     std::atomic<float> pace_hz{0.0f};
     std::atomic<float> force_max_fps{0.0f};
+    // build 1: pacing follows the headset by default; a lab "pace"/"maxfps" command overrides it
+    std::atomic<bool> lab_override{false};
+    float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
+
+    // Called each tick with the runtime's display period in ns (0 = VR not running).
+    void follow_headset(int64_t period_ns) {
+        if (lab_override.load()) {
+            return;
+        }
+        if (period_ns <= 0) {
+            if (pace_hz.load() != 0.0f) {
+                spdlog::info("[SF6VR] PACING off: VR not running");
+            }
+            pace_hz = 0.0f;
+            force_max_fps = 0.0f;
+            return;
+        }
+        const float hz = std::round(1.0e9f / (float)period_ns);
+        if (hz < 30.0f || hz > 250.0f) {
+            return;
+        }
+        // standards TECHNIQUES.md "Never cap below the full rate": keep the highest rate; follow a lower one only when
+        // it is not 1/2, 2/3 or 1/3 of it (smoothing) and has held for about 20 s
+        static float s_lower{0.0f};
+        static std::chrono::steady_clock::time_point s_lower_since{};
+        const auto now = std::chrono::steady_clock::now();
+        if (hz > headset_hz) {
+            headset_hz = hz;
+            s_lower = 0.0f;
+        } else if (hz < headset_hz - 0.5f) {
+            const float r = hz / headset_hz;
+            const bool smoothing = std::abs(r - 0.5f) < 0.02f || std::abs(r - 2.0f / 3.0f) < 0.02f || std::abs(r - 1.0f / 3.0f) < 0.02f;
+            if (!smoothing) {
+                if (s_lower != hz) {
+                    s_lower = hz;
+                    s_lower_since = now;
+                } else if (now - s_lower_since > std::chrono::seconds(20)) {
+                    spdlog::info("[SF6VR] PACING the headset now runs at {:.0f} Hz (was {:.0f}), following it", hz, headset_hz);
+                    headset_hz = hz;
+                }
+            }
+        } else {
+            s_lower = 0.0f;
+        }
+        if (pace_hz.load() != headset_hz) {
+            spdlog::info("[SF6VR] PACING game logic 60 ticks a second, headset {:.0f} Hz: {:.2f} stereo pairs per tick, game MaxFps {:.0f}",
+                headset_hz, headset_hz / 60.0f, headset_hz);
+            pace_hz = headset_hz;
+            force_max_fps = headset_hz;
+        }
+    }
     double pace_credit{0.0};
 
     // tick of the last left eye copied, for the per-pair check
@@ -111,6 +163,12 @@ struct Lab {
             spdlog::info("[SF6LAB] {:.2f} s: game ticks {:.1f}/s, stereo pairs {:.1f}/s (extra {:.1f}/s), pairs with eyes from different ticks {}, renders {:.1f}/s, cap wait {:.2f} ms per pair, MaxFps {:.0f}, pace {:.0f} Hz",
                 span, (t - s_ticks) / span, (p - s_pairs) / span, (e - s_extra) / span, m - s_mismatch, (r - s_renders) / span,
                 (p - s_pairs) > 0 ? (double)(w - s_wait) / 1000.0 / (double)(p - s_pairs) : 0.0, current_max_fps, pace_hz.load());
+            // SF6's fights move one fight frame per game tick, so game speed = ticks per second / 60
+            const double speed = (t - s_ticks) / span / 60.0;
+            if (pace_hz.load() > 0.0f) {
+                spdlog::info("[SF6VR] SPEED game speed {:.3f} ({:.1f} ticks a second for 60), headset {:.0f} Hz{}", speed, (t - s_ticks) / span,
+                    pace_hz.load(), (speed < 0.98 || speed > 1.02) ? " -- OFF by more than 2 percent (a load or hitch in this window?)" : "");
+            }
             s_ticks = t; s_pairs = p; s_extra = e; s_mismatch = m; s_renders = r; s_wait = w;
         }
 
@@ -161,11 +219,17 @@ struct Lab {
         std::ofstream{path, std::ios::trunc};
 
         for (auto& l : lines) {
-            if (l.rfind("pace ", 0) == 0) {
+            if (l.rfind("auto", 0) == 0) {
+                lab_override = false;
+                headset_hz = 0.0f;
+                spdlog::info("[SF6LAB] cmd auto: pacing follows the headset");
+            } else if (l.rfind("pace ", 0) == 0) {
+                lab_override = true;
                 pace_hz = std::stof(l.substr(5));
                 pace_credit = 0.0;
                 spdlog::info("[SF6LAB] cmd pace {} Hz", pace_hz.load());
             } else if (l.rfind("maxfps ", 0) == 0) {
+                lab_override = true;
                 force_max_fps = std::stof(l.substr(7));
                 spdlog::info("[SF6LAB] cmd maxfps {}", force_max_fps.load());
             } else if (l.rfind("snap", 0) == 0) {
