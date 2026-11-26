@@ -1908,6 +1908,47 @@ void VR::disable_bad_effects() {
         return;
     }
 
+    // SF6VR: the VR-unfriendly effects off once per launch when VR starts (standards "VR-unfriendly effects off"); players may
+    // turn them back on in the game's options afterwards. Ambient occlusion, SSR, bloom, chromatic aberration, film grain,
+    // depth of field (motion blur, lens flare, lens distortion are praydog's, every frame). One GAMESET line with the result.
+    if (sdk::GameIdentity::get().is_sf6()) {
+        static bool s_done = false;
+        if (!s_done) {
+            s_done = true;
+            std::string log{};
+            auto get_i = [&](const char* name) -> int {
+                auto m = render_config_t->get_method(name);
+                return m != nullptr ? (int)m->call<uint32_t>(context, render_config) : -1;
+            };
+            auto set_i = [&](const char* getter, const char* setter, int value, const char* label) {
+                auto g = render_config_t->get_method(getter);
+                auto st = render_config_t->get_method(setter);
+                if (g == nullptr || st == nullptr) {
+                    log += fmt::format(" {} not found;", label);
+                    return;
+                }
+                const int before = (int)(g->call<uint32_t>(context, render_config) & 0xff);
+                if (before != value) {
+                    st->call<void*>(context, render_config, value);
+                }
+                const int after = (int)(g->call<uint32_t>(context, render_config) & 0xff);
+                log += fmt::format(" {} {}->{};", label, before, after);
+            };
+            set_i("get_AOSetting", "set_AOSetting", 5, "AO (5=NONE)");
+            set_i("get_SSRSetting", "set_SSRSetting", 0, "SSR (0=OFF)");
+            set_i("get_BloomEnable", "set_BloomEnable", 0, "Bloom");
+            set_i("get_ChromaticAberration", "set_ChromaticAberration", 0, "ChromaticAberration");
+            set_i("get_FilmGrainEnable", "set_FilmGrainEnable", 0, "FilmGrain");
+            set_i("get_DepthOfFiledEnable", "set_DepthOfFiledEnable", 0, "DepthOfField");
+            spdlog::info("[SF6VR] EFFECTS off at VR start:{}", log);
+            spdlog::info("[SF6VR] GAMESET VSync {} MotionBlur {} AntiAliasing {} Texture {} Mesh {} Shadow {} SSSS {} ContactShadow {} ImageQualityRate {:.2f} Upscale {}",
+                get_i("get_VSync") & 0xff, get_i("get_MotionBlurEnable") & 0xff, get_i("get_AntiAliasing"), get_i("get_TextureQuality"), get_i("get_MeshQuality"),
+                get_i("get_ShadowQuality"), get_i("get_SSSSSetting"), get_i("get_ContactShadowSetting"),
+                [&]() { auto m = render_config_t->get_method("get_ImageQualityRate"); return m ? m->call<float>(context, render_config) : -1.0f; }(),
+                get_i("get_UpscaleType"));
+        }
+    }
+
     static const auto is_sf6 = utility::get_module_path(utility::get_executable())->find("StreetFighter") != std::string::npos;
 
     if (!is_sf6 && m_force_fps_settings->value() && get_framerate_setting_method != nullptr && set_framerate_setting_method != nullptr) {

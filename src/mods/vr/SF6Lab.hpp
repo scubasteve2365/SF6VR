@@ -132,7 +132,30 @@ struct Lab {
     // the mod's own cap: stereo pairs at pace_hz, deadline based (standards TECHNIQUES.md "The mod's frame cap")
     LARGE_INTEGER qpf{}, deadline{};
     std::atomic<uint64_t> cap_wait_us{0};
+    // pair-to-pair interval (left eye starts), average and maximum per 5 s window
+    LARGE_INTEGER last_pair{};
+    double int_sum_ms{0.0}, int_max_ms{0.0};
+    uint64_t int_n{0}, late_pairs{0};
+    void note_pair_start() {
+        LARGE_INTEGER now{};
+        QueryPerformanceCounter(&now);
+        if (qpf.QuadPart == 0) {
+            QueryPerformanceFrequency(&qpf);
+        }
+        if (last_pair.QuadPart != 0) {
+            const double ms = (double)(now.QuadPart - last_pair.QuadPart) * 1000.0 / (double)qpf.QuadPart;
+            int_sum_ms += ms;
+            int_max_ms = (std::max)(int_max_ms, ms);
+            ++int_n;
+            if (pace_hz.load() > 0.0f && ms > 1500.0 / pace_hz.load()) {
+                ++late_pairs; // more than 1.5 headset periods
+            }
+        }
+        last_pair = now;
+    }
+
     void cap_wait() {
+        note_pair_start();
         const auto hz = pace_hz.load();
         if (hz <= 0.0f) {
             deadline.QuadPart = 0;
@@ -216,13 +239,17 @@ struct Lab {
                 span, (t - s_ticks) / span, (p - s_pairs) / span, (e - s_extra) / span, m - s_mismatch, (r - s_renders) / span,
                 (p - s_pairs) > 0 ? (double)(w - s_wait) / 1000.0 / (double)(p - s_pairs) : 0.0, current_max_fps, pace_hz.load());
             spdlog::info("[SF6LAB] render sync {}: waits {}, timeouts {}, {:.2f} ms waited per second, presents {} renders {}",
-                sync_render.load() ? "on" : "off", sync_waits.load(), sync_timeouts.load(), sync_wait_us.exchange(0) / 1000.0 / span, presents.load(), renders.load());
+                sync_render.load() ? "on" : "off", sync_waits.load(), sync_timeouts.load(), sync_wait_us.load() / 1000.0 / span, presents.load(), renders.load());
             // SF6's fights move one fight frame per game tick, so game speed = ticks per second / 60
             const double speed = (t - s_ticks) / span / 60.0;
             if (pace_hz.load() > 0.0f) {
                 spdlog::info("[SF6VR] SPEED game speed {:.3f} ({:.1f} ticks a second for 60), headset {:.0f} Hz{}", speed, (t - s_ticks) / span,
                     pace_hz.load(), (speed < 0.98 || speed > 1.02) ? " -- OFF by more than 2 percent (a load or hitch in this window?)" : "");
             }
+            spdlog::info("[SF6VR] PERF {:.1f} pairs/s, pair interval avg {:.2f} ms max {:.2f} ms, late pairs {}, mod cap wait {:.2f} ms per pair, render sync wait {:.2f} ms/s, period {:.2f} ms",
+                (p - s_pairs) / span, int_n ? int_sum_ms / int_n : 0.0, int_max_ms, late_pairs, (p - s_pairs) > 0 ? (double)(w - s_wait) / 1000.0 / (double)(p - s_pairs) : 0.0,
+                sync_wait_us.load() / 1000.0 / span, pace_hz.load() > 0.0f ? 1000.0 / pace_hz.load() : 0.0);
+            int_sum_ms = 0.0; int_max_ms = 0.0; int_n = 0; late_pairs = 0; sync_wait_us = 0;
             s_ticks = t; s_pairs = p; s_extra = e; s_mismatch = m; s_renders = r; s_wait = w;
         }
 
