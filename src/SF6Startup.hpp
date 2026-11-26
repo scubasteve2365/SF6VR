@@ -5,6 +5,8 @@
 // The first value found is kept in reframework\data\sf6vr_original_windowmode.txt so it can be put back.
 // Runs at the very start of the startup thread; the result is logged once the log exists (sf6vr::startup_log()).
 
+#include <atomic>
+#include <memory>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -18,6 +20,7 @@
 #include <openxr/openxr.h>
 
 namespace sf6vr {
+
 inline std::string& startup_log() {
     static std::string s{};
     return s;
@@ -91,12 +94,51 @@ inline std::string move_reframework_menu_key(const std::filesystem::path& dir) {
     return "MENUKEY REFramework's own menu moved from Insert to F2 (Insert opens the SF6 VR menu)";
 }
 
+// Where the mod keeps the eye size of the last VR start (written by VR.cpp once OpenXR knows it)
+inline std::filesystem::path eyesize_cache(const std::filesystem::path& dir) {
+    return dir / "reframework" / "data" / "sf6vr_eyesize.txt";
+}
+
+// Sets NormalWindowResolution in the config text (adds the line after WindowMode when it is missing). Returns a log note.
+inline std::string set_window_resolution(std::string& text, uint32_t w, uint32_t h) {
+    char res[96]{};
+    sprintf_s(res, "(%u.000000,%u.000000)", w, h);
+    const auto rp = text.find("NormalWindowResolution=");
+    if (rp != std::string::npos) {
+        const auto re = text.find_first_of("\r\n", rp);
+        const auto old_res = text.substr(rp + 23, (re == std::string::npos ? text.size() : re) - (rp + 23));
+        text.replace(rp + 23, old_res.size(), res);
+        return "NormalWindowResolution " + old_res + " -> " + res;
+    }
+    // Steve's RigA config.ini had no such line (build 1, 2026-11-26)
+    const std::string eol = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
+    const std::string line = std::string{"NormalWindowResolution="} + res;
+    const auto wm = text.find("WindowMode=");
+    if (wm != std::string::npos) {
+        auto we = text.find_first_of("\r\n", wm);
+        if (we == std::string::npos) {
+            text += eol + line;
+        } else {
+            we = text.find_first_not_of("\r\n", we);
+            text.insert(we == std::string::npos ? text.size() : we, line + eol);
+        }
+    } else {
+        text += eol + line + eol;
+    }
+    return std::string{"NormalWindowResolution line added: "} + res;
+}
+
 inline void force_windowed_mode() {
     wchar_t exe_path[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
     const auto dir = std::filesystem::path{exe_path}.parent_path();
 
     if (std::wstring{exe_path}.find(L"StreetFighter6") == std::wstring::npos) {
+        return;
+    }
+
+    if (getenv("SF6VR_LAB_SKIP_EYESIZE") != nullptr) {
+        startup_log() = "WINDOWMODE lab switch SF6VR_LAB_SKIP_EYESIZE: config.ini not touched";
         return;
     }
 
@@ -139,23 +181,29 @@ inline void force_windowed_mode() {
     msg = "WINDOWMODE was " + value + ", set to Normal (windowed) so the eyes render at the headset's size; original kept in " + keep.string();
     }
 
-    // The game draws at NormalWindowResolution: make it the eye size (else it draws in a corner of the eye image)
+    // The game draws at NormalWindowResolution: make it the eye size (else it draws in a corner of the eye image). The game reads
+    // config.ini about a second after start, and asking the runtime can take longer while SteamVR starts (RigA build 1 lost that
+    // race), so the eye size of the last VR start is written at once, then the runtime is asked and the file updated if it differs.
+    uint32_t cw = 0, ch = 0;
+    {
+        std::ifstream c{eyesize_cache(dir)};
+        c >> cw >> ch;
+    }
+    if (cw > 0 && ch > 0) {
+        msg += "; EYESIZE from the last VR start " + std::to_string(cw) + "x" + std::to_string(ch) + ": " + set_window_resolution(text, cw, ch);
+        std::ofstream{cfg, std::ios::binary | std::ios::trunc} << text;
+    }
     uint32_t w = 0, h = 0;
     std::string note{};
     if (query_eye_size(dir, w, h, note)) {
-        char res[96]{};
-        sprintf_s(res, "(%u.000000,%u.000000)", w, h);
-        const auto rp = text.find("NormalWindowResolution=");
-        if (rp != std::string::npos) {
-            const auto re = text.find_first_of("\r\n", rp);
-            const auto old_res = text.substr(rp + 23, (re == std::string::npos ? text.size() : re) - (rp + 23));
-            text.replace(rp + 23, old_res.size(), res);
-            msg += "; EYESIZE NormalWindowResolution " + old_res + " -> " + res + " (" + note + ")";
+        if (w != cw || h != ch) {
+            msg += "; EYESIZE runtime asks " + std::to_string(w) + "x" + std::to_string(h) + " (" + note + "): " + set_window_resolution(text, w, h) +
+                (cw > 0 ? " (changed since the last start)" : " (first VR start with this mod)");
         } else {
-            msg += "; EYESIZE no NormalWindowResolution line";
+            msg += "; EYESIZE runtime agrees (" + note + ")";
         }
     } else {
-        msg += "; EYESIZE runtime not asked (" + note + "): NormalWindowResolution left as it is";
+        msg += "; EYESIZE runtime not asked (" + note + ")";
     }
 
     std::ofstream out{cfg, std::ios::binary | std::ios::trunc};

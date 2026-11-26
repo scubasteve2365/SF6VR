@@ -204,6 +204,14 @@ void VR::on_view_get_size(REManagedObject* scene_view, float* result) {
                                         PostMessage(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(get_hmd_width(), get_hmd_height()));
                                         spdlog::info("[SF6VR] EYESIZE back buffer {}x{}, headset {}x{}: WM_SIZE sent to make the game resize",
                                             backbuffer_size[0], backbuffer_size[1], get_hmd_width(), get_hmd_height());
+                                        static int s_nudges = 0;
+                                        if (++s_nudges == 3) {
+                                            auto& menu = sf6vr::Menu::get();
+                                            menu.notice = "VR set the game's picture size on this start. Restart the game once to get the full picture in the headset.";
+                                            menu.set_open(true, "the game's picture size is wrong: restart notice");
+                                            spdlog::warn("[SF6VR] EYESIZE the game kept a {}x{} picture: the menu asks the player to restart the game once",
+                                                backbuffer_size[0], backbuffer_size[1]);
+                                        }
                                     }
                                 }
                             }
@@ -3433,6 +3441,22 @@ void VR::sf6vr_menu_tick() {
 
     menu.poll();
 
+    // SF6VR: the game drew its picture at its own size (config.ini was read before the mod wrote the eye size): it then sits small
+    // in a corner of each eye. Tell the player once to restart (the next start reads the eye size the mod saved).
+    {
+        extern std::atomic<uint32_t> g_sf6vr_game_asked_w;
+        extern std::atomic<uint32_t> g_sf6vr_game_asked_h;
+        static bool s_told = false;
+        const auto aw = g_sf6vr_game_asked_w.load(), ah = g_sf6vr_game_asked_h.load();
+        if (!s_told && aw > 0 && ah > 0 && is_hmd_active() && (std::abs((int)aw - (int)get_hmd_width()) > 50 || std::abs((int)ah - (int)get_hmd_height()) > 50)) {
+            s_told = true;
+            menu.notice = "VR set the game's picture size on this start. Restart the game once to get the full picture in the headset.";
+            menu.set_open(true, "the game's picture size is wrong: restart notice");
+            spdlog::warn("[SF6VR] EYESIZE the game draws a {}x{} picture, the eyes are {}x{}: the menu asks the player to restart the game once",
+                aw, ah, get_hmd_width(), get_hmd_height());
+        }
+    }
+
     // one automatic recenter, 3 s after the session is focused (standards "Automatic recenter at start")
     static std::chrono::steady_clock::time_point s_focused_since{};
     static bool s_auto_done = false;
@@ -4127,6 +4151,11 @@ void VR::on_config_load(const utility::Config& cfg) {
         g_sf6vr_forced_backbuffer_w = get_hmd_width();
         g_sf6vr_forced_backbuffer_h = get_hmd_height();
         spdlog::info("[SF6VR] {}", sf6vr::startup_log());
+        {
+            // remember this eye size for the next start (SF6Startup.hpp writes it into config.ini before the game reads it)
+            const auto exe = utility::get_module_path(utility::get_executable());
+            std::ofstream{sf6vr::eyesize_cache(std::filesystem::path{exe.value_or("")}.parent_path())} << get_hmd_width() << " " << get_hmd_height() << "\n";
+        }
         spdlog::info("[SF6VR] EYESIZE eye size {}x{} (runtime's size times Resolution {:.2f}); the game's back buffer will be made this size",
             get_hmd_width(), get_hmd_height(), m_resolution_scale->value());
     }

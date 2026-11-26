@@ -22,6 +22,8 @@
 // eyes came out at the desktop size (1920x1080). While VR wants another size, ResizeBuffers gets the headset's size.
 std::atomic<uint32_t> g_sf6vr_forced_backbuffer_w{0};
 std::atomic<uint32_t> g_sf6vr_forced_backbuffer_h{0};
+std::atomic<uint32_t> g_sf6vr_game_asked_w{0}; // what the game itself asked for last (its own picture size)
+std::atomic<uint32_t> g_sf6vr_game_asked_h{0};
 
 static D3D12Hook* g_d3d12_hook = nullptr;
 thread_local bool g_inside_d3d12_hook = false;
@@ -709,6 +711,8 @@ HRESULT WINAPI D3D12Hook::resize_buffers(IDXGISwapChain3* swap_chain, UINT buffe
     spdlog::info("D3D12 resize buffers called");
     spdlog::info(" Parameters: buffer_count {} width {} height {} new_format {} swap_chain_flags {}", buffer_count, width, height, new_format, swap_chain_flags);
 
+    g_sf6vr_game_asked_w = width;
+    g_sf6vr_game_asked_h = height;
     if (const auto fw = g_sf6vr_forced_backbuffer_w.load(), fh = g_sf6vr_forced_backbuffer_h.load(); fw > 0 && fh > 0 && (fw != width || fh != height)) {
         spdlog::info("[SF6VR] EYESIZE ResizeBuffers {}x{} asked by the game, {}x{} given (headset eye size)", width, height, fw, fh);
         width = fw;

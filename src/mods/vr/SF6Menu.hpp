@@ -27,7 +27,7 @@
 #include <utility/Module.hpp>
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "SF6 VR build 1";
+inline constexpr const char* VERSION = "SF6 VR build 2";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -82,7 +82,8 @@ struct Menu {
     Settings s{};
     std::atomic<bool> open{false};
     std::atomic<bool> block_input{false};
-    std::atomic<bool> picture_steady{false}; // Virtual Desktop: draw the menu into the eye images instead of a quad // open, or closed but a key or button is still held
+    std::atomic<bool> picture_steady{false};
+    std::string notice{}; // shown in red at the top of the menu (for example: restart once) // Virtual Desktop: draw the menu into the eye images instead of a quad // open, or closed but a key or button is still held
     int tab{0};
     int row{0};
     int resolution_now{100}; // what this launch uses
@@ -348,6 +349,11 @@ struct Menu {
         ImGui::TextColored(ImVec4{1.0f, 0.85f, 0.1f, 1.0f}, "STREET FIGHTER 6 VR");
         ImGui::SameLine(W - 230.0f);
         ImGui::TextDisabled("%s", VERSION);
+        if (!notice.empty()) {
+            ImGui::PushTextWrapPos(W - 20.0f);
+            ImGui::TextColored(ImVec4{1.0f, 0.3f, 0.3f, 1.0f}, "%s", notice.c_str());
+            ImGui::PopTextWrapPos();
+        }
         ImGui::Separator();
         for (int i = 0; i < (int)TABS.size(); ++i) {
             if (i > 0) ImGui::SameLine(0.0f, 28.0f);
