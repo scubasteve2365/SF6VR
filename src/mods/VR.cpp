@@ -1067,6 +1067,19 @@ std::optional<std::string> VR::initialize_openxr() {
     }
 
     spdlog::info("[VR] OpenXR system Name: {}", system_properties.systemName);
+    {
+        // SF6VR: flat panels on the right layer for the runtime (standards TECHNIQUES.md "Flat panels: quad or projection layer",
+        // Auto only in Phase 1): Virtual Desktop gets the menu drawn into the eye images, everything else a quad layer
+        XrInstanceProperties ip{XR_TYPE_INSTANCE_PROPERTIES};
+        xrGetInstanceProperties(m_openxr->instance, &ip);
+        std::string rn{ip.runtimeName};
+        const bool vd = rn.find("VirtualDesktop") != std::string::npos || rn.find("Virtual Desktop") != std::string::npos ||
+            getenv("SF6VR_LAB_STEADY") != nullptr;
+        sf6vr::Menu::get().picture_steady = vd;
+        spdlog::info("[SF6VR] PICTURE Auto: runtime \"{}\" {}.{}.{}, headset \"{}\": menu on the {}", rn, XR_VERSION_MAJOR(ip.runtimeVersion),
+            XR_VERSION_MINOR(ip.runtimeVersion), XR_VERSION_PATCH(ip.runtimeVersion), system_properties.systemName,
+            vd ? "eye images (projection, Steady)" : "quad layer (Panel)");
+    }
     spdlog::info("[VR] OpenXR system Vendor: {}", system_properties.vendorId);
     spdlog::info("[VR] OpenXR system max width: {}", system_properties.graphicsProperties.maxSwapchainImageWidth);
     spdlog::info("[VR] OpenXR system max height: {}", system_properties.graphicsProperties.maxSwapchainImageHeight);

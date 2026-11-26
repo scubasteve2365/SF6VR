@@ -7,6 +7,10 @@
 #include <../../directxtk12-src/Inc/RenderTargetState.h>
 
 #include "D3D12Component.hpp"
+#include <common/xr_linear.h>
+#include <glm/gtc/type_ptr.hpp>
+#include <../../directxtk12-src/Inc/SpriteBatch.h>
+#include <../../directxtk12-src/Inc/DescriptorHeap.h>
 
 #include <../../directxtk12-src/Inc/ScreenGrab.h>
 #include <wincodec.h>
@@ -87,12 +91,162 @@ XrPosef sf6_pose(const sf6vr::Pose& p) {
 }
 }
 
+// SF6VR: on Virtual Desktop the menu is drawn into each eye image at its room-fixed spot, seen from that eye's pose
+// (after Pragmata VR's menu compositor, Steve's own code)
+struct Sf6MenuPaste {
+    std::unique_ptr<DirectX::DX12::SpriteBatch> batch{};
+    DXGI_FORMAT batch_format{DXGI_FORMAT_UNKNOWN};
+    d3d12::TextureContext imgui_ctx{};
+    ID3D12Resource* imgui_res{nullptr};
+    std::unique_ptr<DirectX::DescriptorHeap> rtv_heap{};
+    std::array<ID3D12Resource*, 8> rtv_res{};
+    d3d12::CommandContext cmds{};
+    bool ready{false}, failed{false};
+};
+static Sf6MenuPaste g_sf6_paste{};
+
+static void sf6_paste_menu(runtimes::OpenXR* oxr, ID3D12Resource* target, int eye) {
+    auto& menu = sf6vr::Menu::get();
+    auto& m = g_sf6_paste;
+    const float w = menu.rect_w.load(), h = menu.rect_h.load();
+    if (m.failed || target == nullptr || !menu.open.load() || !menu.picture_steady.load() || w < 8.0f || h < 8.0f || !menu.anchors_set ||
+        oxr->stage_views.size() < 2) {
+        return;
+    }
+    auto& rt = g_framework->get_rendertarget_d3d12();
+    if (rt == nullptr) {
+        return;
+    }
+    auto& hook = g_framework->get_d3d12_hook();
+    auto device = hook->get_device();
+    const auto td = target->GetDesc();
+    const auto rd = rt->GetDesc();
+    try {
+        if (m.batch == nullptr || m.batch_format != td.Format) {
+            DirectX::ResourceUploadBatch upload{device};
+            upload.Begin();
+            DirectX::RenderTargetState out{td.Format, DXGI_FORMAT_UNKNOWN};
+            DirectX::SpriteBatchPipelineStateDescription pd{out};
+            m.batch = std::make_unique<DirectX::DX12::SpriteBatch>(device, upload, pd);
+            upload.End(hook->get_command_queue()).wait();
+            m.batch_format = td.Format;
+            spdlog::info("[SF6VR] PICTURE menu painter ready for eye format {}", (int)td.Format);
+        }
+        if (m.imgui_res != rt.Get()) {
+            m.imgui_ctx.setup(device, rt.Get(), std::nullopt, std::nullopt, L"SF6VR menu source");
+            m.imgui_res = rt.Get();
+        }
+        if (m.rtv_heap == nullptr) {
+            m.rtv_heap = std::make_unique<DirectX::DescriptorHeap>(device, D3D12_DESCRIPTOR_HEAP_TYPE_RTV, D3D12_DESCRIPTOR_HEAP_FLAG_NONE, m.rtv_res.size());
+        }
+        if (!m.ready) {
+            m.ready = m.cmds.setup(L"SF6VR menu paste");
+            if (!m.ready) {
+                m.failed = true;
+                return;
+            }
+        }
+    } catch (...) {
+        spdlog::error("[SF6VR] PICTURE menu painter setup failed: the menu will not show on Virtual Desktop");
+        m.failed = true;
+        return;
+    }
+    size_t slot = 0;
+    for (; slot < m.rtv_res.size(); ++slot) {
+        if (m.rtv_res[slot] == target || m.rtv_res[slot] == nullptr) {
+            break;
+        }
+    }
+    if (slot == m.rtv_res.size()) {
+        slot = 0;
+    }
+    if (m.rtv_res[slot] != target) {
+        device->CreateRenderTargetView(target, nullptr, m.rtv_heap->GetCpuHandle(slot));
+        m.rtv_res[slot] = target;
+    }
+
+    // panel corners in stage space
+    const auto& s = menu.s;
+    const auto p = sf6vr::Menu::panel_pose(menu.menu_anchor, s.menu_x, s.menu_y, s.menu_dist);
+    const float yaw = 2.0f * std::atan2(p.qy, p.qw);
+    const glm::vec3 center{p.px, p.py, p.pz};
+    const float half_w = 0.5f * s.menu_size, half_h = half_w * h / w;
+    const glm::vec3 right{std::cos(yaw) * half_w, 0.0f, -std::sin(yaw) * half_w};
+    const glm::vec3 up{0.0f, half_h, 0.0f};
+
+    // this eye's view (the pose the frame is submitted with) and projection
+    const auto& v = oxr->stage_views[eye];
+    const glm::quat q{v.pose.orientation.w, v.pose.orientation.x, v.pose.orientation.y, v.pose.orientation.z};
+    glm::mat4 eye_world = glm::mat4_cast(q);
+    eye_world[3] = glm::vec4{v.pose.position.x, v.pose.position.y, v.pose.position.z, 1.0f};
+    XrMatrix4x4f proj{};
+    XrMatrix4x4f_CreateProjection(&proj, GRAPHICS_D3D, std::tan(v.fov.angleLeft), std::tan(v.fov.angleRight), std::tan(v.fov.angleUp),
+        std::tan(v.fov.angleDown), 0.05f, 100.0f);
+    const glm::mat4 view_proj = glm::make_mat4(proj.m) * glm::inverse(eye_world);
+    const float tw = (float)td.Width, th = (float)td.Height;
+    bool ok = true;
+    auto to_screen = [&](const glm::vec3& pt) {
+        const glm::vec4 c = view_proj * glm::vec4{pt, 1.0f};
+        if (c.w <= 1e-4f) {
+            ok = false;
+            return glm::vec2{0.0f};
+        }
+        return glm::vec2{(c.x / c.w + 1.0f) * 0.5f * tw, (1.0f - c.y / c.w) * 0.5f * th};
+    };
+    const auto c = to_screen(center);
+    const auto r0 = to_screen(center - right), r1 = to_screen(center + right);
+    const auto u0 = to_screen(center - up), u1 = to_screen(center + up);
+    if (!ok) {
+        return;
+    }
+    const glm::vec2 across = r1 - r0, down = u0 - u1;
+    const float dw = glm::length(across), dh = glm::length(down);
+    if (dw < 1.0f || dh < 1.0f) {
+        return;
+    }
+    const float roll = std::atan2(across.y, across.x);
+
+    RECT src{(LONG)menu.rect_x.load(), (LONG)menu.rect_y.load(), (LONG)(menu.rect_x.load() + w), (LONG)(menu.rect_y.load() + h)};
+    m.cmds.wait(INFINITE);
+    auto cl = m.cmds.cmd_list.Get();
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = target;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_PRESENT;
+    b.Transition.StateAfter = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    cl->ResourceBarrier(1, &b);
+    D3D12_VIEWPORT vp{0.0f, 0.0f, tw, th, D3D12_MIN_DEPTH, D3D12_MAX_DEPTH};
+    D3D12_RECT sc{0, 0, (LONG)td.Width, (LONG)td.Height};
+    auto rtv = m.rtv_heap->GetCpuHandle(slot);
+    cl->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    cl->RSSetViewports(1, &vp);
+    cl->RSSetScissorRects(1, &sc);
+    ID3D12DescriptorHeap* heaps[] = {m.imgui_ctx.srv_heap->Heap()};
+    cl->SetDescriptorHeaps(1, heaps);
+    m.batch->SetViewport(vp);
+    m.batch->Begin(cl, DirectX::DX12::SpriteSortMode::SpriteSortMode_Immediate);
+    m.batch->Draw(m.imgui_ctx.get_srv_gpu(), DirectX::XMUINT2{(uint32_t)rd.Width, (uint32_t)rd.Height}, DirectX::XMFLOAT2{c.x, c.y}, &src,
+        DirectX::Colors::White, roll, DirectX::XMFLOAT2{w * 0.5f, h * 0.5f}, DirectX::XMFLOAT2{dw / w, dh / h});
+    m.batch->End();
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    b.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
+    cl->ResourceBarrier(1, &b);
+    m.cmds.has_commands = true;
+    m.cmds.execute();
+    static bool s_logged = false;
+    if (!s_logged) {
+        s_logged = true;
+        spdlog::info("[SF6VR] PICTURE menu drawn into the eye images (Steady): {:.0f}x{:.0f} px on screen, eye {}", dw, dh, eye);
+    }
+}
+
 // SF6VR: menu quad, just before end_frame
 static void sf6_update_menu_quad(runtimes::OpenXR* oxr) {
     auto& q = oxr->sf6_quads[0];
     auto& menu = sf6vr::Menu::get();
     const float w = menu.rect_w.load(), h = menu.rect_h.load();
-    if (!menu.open.load() || w < 8.0f || h < 8.0f || !menu.anchors_set) {
+    if (!menu.open.load() || menu.picture_steady.load() || w < 8.0f || h < 8.0f || !menu.anchors_set) {
         q.visible = false;
         return;
     }
@@ -180,6 +334,10 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
 
     auto runtime = vr->get_runtime();
     const auto frame_count = vr->m_render_frame_count;
+
+    if (runtime->is_openxr() && vr->m_openxr->ready()) {
+        sf6_paste_menu(vr->m_openxr.get(), eye_texture.Get(), frame_count % 2 == vr->m_left_eye_interval ? 0 : 1); // SF6VR, Virtual Desktop only
+    }
 
     // SF6VR lab: which game tick each eye came from, and a both-eye snapshot on request.
     {

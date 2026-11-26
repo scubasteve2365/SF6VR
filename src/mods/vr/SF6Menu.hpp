@@ -81,7 +81,8 @@ struct Menu {
 
     Settings s{};
     std::atomic<bool> open{false};
-    std::atomic<bool> block_input{false}; // open, or closed but a key or button is still held
+    std::atomic<bool> block_input{false};
+    std::atomic<bool> picture_steady{false}; // Virtual Desktop: draw the menu into the eye images instead of a quad // open, or closed but a key or button is still held
     int tab{0};
     int row{0};
     int resolution_now{100}; // what this launch uses
@@ -340,6 +341,7 @@ struct Menu {
         ImGui::PushStyleColor(ImGuiCol_Border, ImVec4{0.95f, 0.15f, 0.65f, 1.0f});
         ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 3.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
         ImGui::Begin("##sf6vr_menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
         ImGui::SetWindowFontScale(1.6f);
@@ -376,7 +378,7 @@ struct Menu {
         const auto size = ImGui::GetWindowSize();
         rect_x = pos.x; rect_y = pos.y; rect_w = size.x; rect_h = size.y;
         ImGui::End();
-        ImGui::PopStyleVar(2);
+        ImGui::PopStyleVar(3);
         ImGui::PopStyleColor(2);
     }
 };
