@@ -161,6 +161,14 @@ void VR::on_view_get_size(REManagedObject* scene_view, float* result) {
             window_width = get_hmd_width();
             window_height = get_hmd_height();
 
+            {
+                // SF6VR: ResizeBuffers gets this size (D3D12Hook.cpp)
+                extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_w;
+                extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_h;
+                g_sf6vr_forced_backbuffer_w = get_hmd_width();
+                g_sf6vr_forced_backbuffer_h = get_hmd_height();
+            }
+
             if (m_is_d3d12 && m_d3d12.is_initialized()) {
                 const auto& backbuffer_size = m_d3d12.get_backbuffer_size();
 
@@ -179,6 +187,22 @@ void VR::on_view_get_size(REManagedObject* scene_view, float* result) {
                             // Force a reset of the backbuffer size
                             window_width = get_hmd_width() + 1;
                             window_height = get_hmd_height() + 1;
+
+                            // SF6VR: the game only resizes its swap chain when it sees WM_SIZE; nudge it (at most every 2 s),
+                            // and D3D12Hook::resize_buffers hands it the headset's size.
+                            {
+                                static auto s_last_nudge = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+                                const auto now_nudge = std::chrono::steady_clock::now();
+                                if (now_nudge - s_last_nudge >= std::chrono::seconds(2)) {
+                                    s_last_nudge = now_nudge;
+                                    if (auto hwnd = g_framework->get_window(); hwnd != nullptr) {
+                                        // the eye size, not the window's: the game ignores a WM_SIZE that changes nothing
+                                        PostMessage(hwnd, WM_SIZE, SIZE_RESTORED, MAKELPARAM(get_hmd_width(), get_hmd_height()));
+                                        spdlog::info("[SF6VR] EYESIZE back buffer {}x{}, headset {}x{}: WM_SIZE sent to make the game resize",
+                                            backbuffer_size[0], backbuffer_size[1], get_hmd_width(), get_hmd_height());
+                                    }
+                                }
+                            }
 
                             // SF6VR: rate-limited. On SF6 this fires thousands of times a second (400 MB of log in minutes).
                             static uint64_t s_inconsistency_logs = 0;
@@ -3942,6 +3966,14 @@ void VR::on_config_load(const utility::Config& cfg) {
 
         m_openxr->resolution_scale = m_resolution_scale->value();
         initialize_openxr_swapchains();
+
+        // SF6VR: from now on the game's swap chain is created at the eye size (D3D12Hook::resize_buffers)
+        extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_w;
+        extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_h;
+        g_sf6vr_forced_backbuffer_w = get_hmd_width();
+        g_sf6vr_forced_backbuffer_h = get_hmd_height();
+        spdlog::info("[SF6VR] EYESIZE eye size {}x{} (runtime's size times Resolution {:.2f}); the game's back buffer will be made this size",
+            get_hmd_width(), get_hmd_height(), m_resolution_scale->value());
     }
 
     if (m_motion_controls_inactivity_timer->value() <= 10.0f) {
