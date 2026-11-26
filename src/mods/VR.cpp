@@ -61,6 +61,7 @@
 #include "utility/Memory.hpp"
 
 #include "vr/SF6Lab.hpp" // SF6VR feasibility lab
+#include "../SF6Startup.hpp"
 #include "utility/Registry.hpp"
 #include "utility/ScopeGuard.hpp"
 
@@ -3972,6 +3973,7 @@ void VR::on_config_load(const utility::Config& cfg) {
         extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_h;
         g_sf6vr_forced_backbuffer_w = get_hmd_width();
         g_sf6vr_forced_backbuffer_h = get_hmd_height();
+        spdlog::info("[SF6VR] {}", sf6vr::startup_log());
         spdlog::info("[SF6VR] EYESIZE eye size {}x{} (runtime's size times Resolution {:.2f}); the game's back buffer will be made this size",
             get_hmd_width(), get_hmd_height(), m_resolution_scale->value());
     }

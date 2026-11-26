@@ -1,3 +1,4 @@
+#include "SF6Startup.hpp"
 #include <chrono>
 #include <mutex>
 #include <thread>
@@ -81,6 +82,7 @@ __declspec(dllexport) HRESULT WINAPI
 }
 
 void startup_thread(HMODULE reframework_module) {
+    sf6vr::force_windowed_mode(); // SF6VR: before the game reads config.ini
     // We will set it once here, then do it continuously
     // every now and then because it gets replaced
     reframework::setup_exception_handler();
