@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <unordered_set>
 
 #include <d3d11.h>
@@ -126,6 +127,20 @@ public:
     XrViewState view_state{XR_TYPE_VIEW_STATE};
     XrViewState stage_view_state{XR_TYPE_VIEW_STATE};
     XrFrameState frame_state{XR_TYPE_FRAME_STATE};
+
+    // SF6VR: room-fixed (or head-locked) quad layers on top of the eye images: [0] the mod menu, [1] the HUD panel.
+    // D3D12Component fills each swapchain and sets pose and size before end_frame; submitted while `visible`.
+    struct Sf6Quad {
+        XrSwapchain swapchain{XR_NULL_HANDLE};
+        XrSession owner{XR_NULL_HANDLE};
+        int32_t width{0}, height{0};          // swapchain size
+        int32_t used_width{0}, used_height{0}; // part of the image in use
+        XrPosef pose{{0.0f, 0.0f, 0.0f, 1.0f}, {0.0f, 0.0f, 0.0f}};
+        XrExtent2Df size{1.0f, 1.0f};         // meters
+        bool head_locked{false};              // view space instead of stage space
+        bool visible{false};
+    };
+    std::array<Sf6Quad, 2> sf6_quads{};
 
     XrSessionState session_state{XR_SESSION_STATE_UNKNOWN};
 

@@ -59,10 +59,12 @@
 #include "utility/FunctionHook.hpp"
 #include "utility/Module.hpp"
 #include "utility/Memory.hpp"
+#include <utility/String.hpp>
 
 #include "vr/SF6Lab.hpp" // SF6VR feasibility lab
 #include "../SF6Startup.hpp"
 #include "vr/SF6Online.hpp"
+#include "vr/SF6Menu.hpp"
 #include "utility/Registry.hpp"
 #include "utility/ScopeGuard.hpp"
 
@@ -2693,6 +2695,20 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
                             break;
                         }
 
+                        // SF6VR: the HUD rows of the mod menu (size, left/right, up/down, distance, Fixed / Follows head).
+                        // Fixed = praydog's placement, anchored to the game camera (the view without the head's movement);
+                        // Follows head = anchored to the rendered camera, head included.
+                        float sf6_up_adjust = 0.0f;
+                        bool sf6_follow_head = false;
+                        if (sdk::GameIdentity::get().is_sf6() && !wants_face_glue) {
+                            const auto& hs = sf6vr::Menu::get().s;
+                            ui_distance = hs.hud_dist;
+                            ui_scale = m_ui_scale_option->value() / (std::max)(hs.hud_size, 0.1f);
+                            right_world_adjust = hs.hud_x;
+                            sf6_up_adjust = hs.hud_y;
+                            sf6_follow_head = hs.hud_mode == 1;
+                        }
+
                         if (ui_distance < 0.0f) {
                             ui_distance = 0.0f;
                         }
@@ -2710,7 +2726,7 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
                         } else {
                             const auto gui_rotation_offset = get_gui_rotation_offset();
 
-                            wanted_rotation = glm::extractMatrixRotation(camera_matrix) * Matrix4x4f{
+                            wanted_rotation = glm::extractMatrixRotation(sf6_follow_head ? m_render_camera_matrix : camera_matrix) * Matrix4x4f{
                                 -1, 0, 0, 0,
                                 0, 1, 0, 0,
                                 0, 0, -1, 0,
@@ -2741,7 +2757,8 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
                         const auto wanted_rotation_mat = Matrix4x4f{wanted_rotation};
 
                         gui_matrix = wanted_rotation_mat;
-                        gui_matrix[3] = camera_position + (wanted_rotation_mat[2] * ui_distance) + (wanted_rotation_mat[0] * right_world_adjust);
+                        gui_matrix[3] = (sf6_follow_head ? m_render_camera_matrix[3] : camera_position) + (wanted_rotation_mat[2] * ui_distance) +
+                            (wanted_rotation_mat[0] * right_world_adjust) + (wanted_rotation_mat[1] * sf6_up_adjust);
                         gui_matrix[3].w = 1.0f;
 
                         // Scales the GUI so it's not massive.
@@ -3311,6 +3328,76 @@ void VR::on_wait_rendering(void* entry) {
     }
 }
 
+// SF6VR mod menu: setup once, poll input every game tick, one automatic recenter at start
+static std::unique_ptr<FunctionHook> g_sf6vr_xinput_hook{};
+
+void VR::sf6vr_menu_tick() {
+    auto& menu = sf6vr::Menu::get();
+    static bool s_setup = false;
+    if (!s_setup) {
+        s_setup = true;
+        menu.init();
+        menu.resolution_now = (int)std::lround(m_resolution_scale->value() * 100.0f);
+        menu.s.resolution_pct = menu.resolution_now; // Resolution lives in REFramework's own setting
+        menu.get_head = [this]() {
+            sf6vr::Pose p{};
+            const auto& l = m_openxr->view_space_location.pose;
+            p.px = l.position.x; p.py = l.position.y; p.pz = l.position.z;
+            p.qx = l.orientation.x; p.qy = l.orientation.y; p.qz = l.orientation.z; p.qw = l.orientation.w;
+            return p;
+        };
+        menu.do_recenter = [this]() { recenter_view(); };
+        menu.apply_resolution = [this](int pct) {
+            m_resolution_scale->value() = (float)pct / 100.0f;
+            g_framework->request_save_config();
+            spdlog::info("[SF6VR] RESOLUTION next launch {}% (now {}%)", pct, sf6vr::Menu::get().resolution_now);
+        };
+
+        for (auto dll : {L"xinput1_4.dll", L"xinput1_3.dll", L"xinput9_1_0.dll"}) {
+            if (auto mod = GetModuleHandleW(dll); mod != nullptr) {
+                if (auto fn = GetProcAddress(mod, "XInputGetState"); fn != nullptr) {
+                    g_sf6vr_xinput_hook = std::make_unique<FunctionHook>((uintptr_t)fn, (uintptr_t)&sf6vr::xinput_get_state_hook);
+                    if (g_sf6vr_xinput_hook->create()) {
+                        menu.xinput_original = (sf6vr::Menu::XInputGetStateFn)g_sf6vr_xinput_hook->get_original();
+                        spdlog::info("[SF6VR] MENU hooked XInputGetState in {}: the game gets an idle pad while the menu is open", utility::narrow(dll));
+                    } else {
+                        menu.xinput_original = (sf6vr::Menu::XInputGetStateFn)fn;
+                        spdlog::warn("[SF6VR] MENU could not hook XInputGetState in {}: menu presses also reach the game", utility::narrow(dll));
+                    }
+                    break;
+                }
+            }
+        }
+        if (menu.xinput_original == nullptr) {
+            if (auto mod = LoadLibraryW(L"xinput1_4.dll"); mod != nullptr) {
+                menu.xinput_original = (sf6vr::Menu::XInputGetStateFn)GetProcAddress(mod, "XInputGetState");
+            }
+            spdlog::warn("[SF6VR] MENU the game has no XInput loaded; the menu reads the pad itself, the game is not blocked");
+        }
+        DInputHook::s_block_keys = []() { return sf6vr::Menu::get().block_input.load(); };
+    }
+
+    menu.poll();
+
+    // one automatic recenter, 3 s after the session is focused (standards "Automatic recenter at start")
+    static std::chrono::steady_clock::time_point s_focused_since{};
+    static bool s_auto_done = false;
+    if (!s_auto_done && m_openxr->ready() && m_openxr->session_state == XR_SESSION_STATE_FOCUSED) {
+        if (s_focused_since.time_since_epoch().count() == 0) {
+            s_focused_since = std::chrono::steady_clock::now();
+        } else if (std::chrono::steady_clock::now() - s_focused_since > std::chrono::seconds(3)) {
+            s_auto_done = true;
+            menu.recenter("automatic, 3 s after VR started");
+        }
+    }
+}
+
+void VR::on_frame() {
+    if (get_runtime()->loaded && is_hmd_active()) {
+        sf6vr::Menu::get().draw();
+    }
+}
+
 void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
     // SF6VR: the online block is installed whether or not VR starts (offline single player only)
     if (hash == "UpdateBehavior"_fnv) {
@@ -3329,6 +3416,7 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
             if (const auto f = lab.force_max_fps.load(); f > 0.0f && sdk::Application::get_max_fps() != f) {
                 sdk::Application::set_max_fps(f);
             }
+            sf6vr_menu_tick();
             lab.wait_presents_before_tick();
             lab.on_tick(sdk::Application::get_max_fps());
             lab.tr('U', m_frame_count, lab.ticks.load());

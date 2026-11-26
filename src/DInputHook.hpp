@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <functional>
 #include <vector>
 
 #define DIRECTINPUT_VERSION 0x0800
@@ -10,6 +11,8 @@
 
 class DInputHook {
 public:
+    // SF6VR: while this returns true the game gets no keys (the mod menu is open)
+    static inline std::function<bool()> s_block_keys{};
     DInputHook() = delete;
     DInputHook(const DInputHook& other) = delete;
     DInputHook(DInputHook&& other) = delete;

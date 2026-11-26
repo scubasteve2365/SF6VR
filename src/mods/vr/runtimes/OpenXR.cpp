@@ -1301,6 +1301,8 @@ XrResult OpenXR::end_frame() {
 
     std::vector<XrCompositionLayerBaseHeader*> layers{};
     std::vector<XrCompositionLayerProjectionView> projection_layer_views{};
+    XrCompositionLayerProjection layer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
+    std::array<XrCompositionLayerQuad, 2> sf6_quad_layers{};
 
     // we CANT push the layers every time, it cause some layer error
     // in xrEndFrame, so we must only do it when shouldRender is true
@@ -1318,11 +1320,30 @@ XrResult OpenXR::end_frame() {
             projection_layer_views[i].subImage.imageRect.extent = {swapchain.width, swapchain.height};
         }
 
-        XrCompositionLayerProjection layer{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
         layer.space = this->stage_space;
         layer.viewCount = (uint32_t)projection_layer_views.size();
         layer.views = projection_layer_views.data();
         layers.push_back((XrCompositionLayerBaseHeader*)&layer);
+
+        // SF6VR: HUD panel then the menu on top (index 1 then 0)
+        for (int qi : {1, 0}) {
+            const auto& q = this->sf6_quads[qi];
+            if (!q.visible || q.swapchain == XR_NULL_HANDLE || q.owner != this->session || q.used_width <= 0 || q.used_height <= 0) {
+                continue;
+            }
+            auto& l = sf6_quad_layers[qi];
+            l = XrCompositionLayerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+            l.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+            l.space = (q.head_locked && this->view_space != XR_NULL_HANDLE) ? this->view_space : this->stage_space;
+            l.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+            l.subImage.swapchain = q.swapchain;
+            l.subImage.imageRect.offset = {0, 0};
+            l.subImage.imageRect.extent = {q.used_width, q.used_height};
+            l.subImage.imageArrayIndex = 0;
+            l.pose = q.pose;
+            l.size = q.size;
+            layers.push_back((XrCompositionLayerBaseHeader*)&l);
+        }
     }
 
     XrFrameEndInfo frame_end_info{XR_TYPE_FRAME_END_INFO};

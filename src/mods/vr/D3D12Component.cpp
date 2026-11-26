@@ -11,6 +11,122 @@
 #include <../../directxtk12-src/Inc/ScreenGrab.h>
 #include <wincodec.h>
 #include "SF6Lab.hpp" // SF6VR feasibility lab
+#include "SF6Menu.hpp"
+
+// SF6VR: fill one of OpenXR::sf6_quads from a region of a D3D12 texture (swapchain made on first use).
+namespace {
+struct Sf6QuadImages {
+    std::vector<XrSwapchainImageD3D12KHR> images{};
+    std::vector<std::unique_ptr<d3d12::CommandContext>> cmds{};
+};
+std::array<Sf6QuadImages, 2> g_sf6_quad_images{};
+
+bool sf6_fill_quad(runtimes::OpenXR* oxr, int qi, ID3D12Resource* src, D3D12_RESOURCE_STATES src_state, const D3D12_BOX& box, int32_t sw_w, int32_t sw_h) {
+    auto& q = oxr->sf6_quads[qi];
+    auto& imgs = g_sf6_quad_images[qi];
+    if (q.swapchain == XR_NULL_HANDLE || q.owner != oxr->session) {
+        XrSwapchainCreateInfo ci{XR_TYPE_SWAPCHAIN_CREATE_INFO};
+        ci.arraySize = 1;
+        ci.format = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
+        ci.width = sw_w;
+        ci.height = sw_h;
+        ci.mipCount = 1;
+        ci.faceCount = 1;
+        ci.sampleCount = 1;
+        ci.usageFlags = XR_SWAPCHAIN_USAGE_SAMPLED_BIT | XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT;
+        if (auto r = xrCreateSwapchain(oxr->session, &ci, &q.swapchain); r != XR_SUCCESS) {
+            static int s_fail = 0;
+            if (s_fail++ < 3) spdlog::error("[SF6VR] QUAD {} xrCreateSwapchain failed: {}", qi, oxr->get_result_string(r));
+            q.swapchain = XR_NULL_HANDLE;
+            return false;
+        }
+        uint32_t n = 0;
+        xrEnumerateSwapchainImages(q.swapchain, 0, &n, nullptr);
+        imgs.images.assign(n, XrSwapchainImageD3D12KHR{XR_TYPE_SWAPCHAIN_IMAGE_D3D12_KHR});
+        xrEnumerateSwapchainImages(q.swapchain, n, &n, (XrSwapchainImageBaseHeader*)imgs.images.data());
+        imgs.cmds.clear();
+        for (uint32_t i = 0; i < n; ++i) {
+            imgs.cmds.push_back(std::make_unique<d3d12::CommandContext>());
+            imgs.cmds.back()->setup(L"SF6VR quad copy");
+        }
+        q.owner = oxr->session;
+        q.width = sw_w;
+        q.height = sw_h;
+        spdlog::info("[SF6VR] QUAD {} swapchain {}x{}, {} images ({})", qi, sw_w, sw_h, n, qi == 0 ? "menu" : "HUD");
+    }
+
+    uint32_t index = 0;
+    XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+    if (xrAcquireSwapchainImage(q.swapchain, &ai, &index) != XR_SUCCESS) {
+        return false;
+    }
+    XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+    wi.timeout = XR_INFINITE_DURATION;
+    if (xrWaitSwapchainImage(q.swapchain, &wi) != XR_SUCCESS) {
+        return false;
+    }
+    D3D12_BOX b = box;
+    b.right = (std::min)(b.right, b.left + (UINT)q.width);
+    b.bottom = (std::min)(b.bottom, b.top + (UINT)q.height);
+    auto& c = *imgs.cmds[index];
+    c.wait(INFINITE);
+    c.copy_region(src, imgs.images[index].texture, &b, src_state, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    c.execute();
+    XrSwapchainImageReleaseInfo ri{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+    xrReleaseSwapchainImage(q.swapchain, &ri);
+    q.used_width = (int32_t)(b.right - b.left);
+    q.used_height = (int32_t)(b.bottom - b.top);
+    return true;
+}
+
+XrPosef sf6_pose(const sf6vr::Pose& p) {
+    XrPosef x{};
+    x.orientation = {p.qx, p.qy, p.qz, p.qw};
+    x.position = {p.px, p.py, p.pz};
+    return x;
+}
+}
+
+// SF6VR: menu quad, just before end_frame
+static void sf6_update_menu_quad(runtimes::OpenXR* oxr) {
+    auto& q = oxr->sf6_quads[0];
+    auto& menu = sf6vr::Menu::get();
+    const float w = menu.rect_w.load(), h = menu.rect_h.load();
+    if (!menu.open.load() || w < 8.0f || h < 8.0f || !menu.anchors_set) {
+        q.visible = false;
+        return;
+    }
+    auto& rt = g_framework->get_rendertarget_d3d12();
+    if (rt == nullptr) {
+        q.visible = false;
+        return;
+    }
+    const auto d = rt->GetDesc();
+    D3D12_BOX box{};
+    box.left = (UINT)(std::max)(0.0f, menu.rect_x.load());
+    box.top = (UINT)(std::max)(0.0f, menu.rect_y.load());
+    box.right = (UINT)(std::min)((float)d.Width, menu.rect_x.load() + w);
+    box.bottom = (std::min)((UINT)d.Height, (UINT)(menu.rect_y.load() + h));
+    box.front = 0;
+    box.back = 1;
+    if (!sf6_fill_quad(oxr, 0, rt.Get(), D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, box, 1024, 1024)) {
+        q.visible = false;
+        return;
+    }
+    const auto& s = menu.s;
+    const auto p = sf6vr::Menu::panel_pose(menu.menu_anchor, s.menu_x, s.menu_y, s.menu_dist);
+    q.pose = sf6_pose(p);
+    const float width_m = 1.0f * s.menu_size; // 1 m wide at 100% (about 35 degrees at 1.6 m)
+    q.size = {width_m, width_m * (float)q.used_height / (float)(std::max)(q.used_width, 1)};
+    q.head_locked = false;
+    q.visible = true;
+    static bool s_logged = false;
+    if (!s_logged) {
+        s_logged = true;
+        spdlog::info("[SF6VR] QUAD menu shown: {}x{} px, {:.2f} x {:.2f} m at ({:.2f}, {:.2f}, {:.2f}), quad layer", q.used_width, q.used_height,
+            q.size.width, q.size.height, p.px, p.py, p.pz);
+    }
+}
 
 namespace vrmod {
 vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
@@ -132,6 +248,16 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
                     spdlog::info("[SF6LAB] snapshot {} {} (game tick {}, {} x {})", SUCCEEDED(hr) ? "saved" : "FAILED", png.string(),
                         lab.snap_tick[i], snap_tex[i]->GetDesc().Width, snap_tex[i]->GetDesc().Height);
                 }
+                // the ImGui target too (the mod menu's source), when the menu is open
+                if (sf6vr::Menu::get().open.load()) {
+                    auto& rt = g_framework->get_rendertarget_d3d12();
+                    if (rt != nullptr) {
+                        const auto png = dir / (lab.snap_stem + "_menu.png");
+                        const auto hr = DirectX::SaveWICTextureToFile(command_queue, rt.Get(), GUID_ContainerFormatPng, png.wstring().c_str(),
+                            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &GUID_WICPixelFormat32bppBGRA);
+                        spdlog::info("[SF6LAB] snapshot {} {}", SUCCEEDED(hr) ? "saved" : "FAILED", png.string());
+                    }
+                }
                 lab.snap_state = 0;
             }
         }
@@ -214,6 +340,8 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
             if (runtime->get_synchronize_stage() == VRRuntime::SynchronizeStage::VERY_LATE || !vr->m_openxr->frame_began) {
                 vr->m_openxr->begin_frame();
             }
+
+            sf6_update_menu_quad(vr->m_openxr.get()); // SF6VR
 
             auto result = vr->m_openxr->end_frame();
 

@@ -106,6 +106,10 @@ HRESULT DInputHook::get_device_state_internal(IDirectInputDevice* device, DWORD 
         g_framework->on_direct_input_keys(*(std::array<uint8_t, 256>*)data);
     }
 
+    if (res == DI_OK && data != nullptr && size == 256 && s_block_keys && s_block_keys()) {
+        memset(data, 0, 256);
+    }
+
     return res;
 }
 

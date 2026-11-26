@@ -53,6 +53,8 @@ public:
     void on_application_entry(void* entry, const char* name, size_t hash) override;
 
     void on_draw_ui() override;
+    void on_frame() override; // SF6VR mod menu (ImGui)
+    void sf6vr_menu_tick();
     void on_device_reset() override;
 
     void on_config_load(const utility::Config& cfg) override;

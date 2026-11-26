@@ -70,6 +70,27 @@ inline bool query_eye_size(const std::filesystem::path& dir, uint32_t& w, uint32
     return w > 0 && h > 0;
 }
 
+// Insert opens the SF6VR menu (Steve 2026-11-25), so REFramework's own menu moves to F2 when it is still on Insert (45).
+inline std::string move_reframework_menu_key(const std::filesystem::path& dir) {
+    const auto p = dir / "re2_fw_config.txt";
+    std::ifstream in{p, std::ios::binary};
+    if (!in) {
+        std::ofstream{p, std::ios::binary} << "REFrameworkConfig_MenuKey_V2=113\n";
+        return "MENUKEY REFramework's own menu set to F2 (new config)";
+    }
+    std::stringstream ss{};
+    ss << in.rdbuf();
+    in.close();
+    auto t = ss.str();
+    const auto k = t.find("REFrameworkConfig_MenuKey_V2=45");
+    if (k == std::string::npos) {
+        return "MENUKEY REFramework's own menu key left as it is (not Insert)";
+    }
+    t.replace(k, 31, "REFrameworkConfig_MenuKey_V2=113");
+    std::ofstream{p, std::ios::binary | std::ios::trunc} << t;
+    return "MENUKEY REFramework's own menu moved from Insert to F2 (Insert opens the SF6 VR menu)";
+}
+
 inline void force_windowed_mode() {
     wchar_t exe_path[MAX_PATH]{};
     GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
@@ -139,6 +160,6 @@ inline void force_windowed_mode() {
 
     std::ofstream out{cfg, std::ios::binary | std::ios::trunc};
     out << text;
-    startup_log() = msg;
+    startup_log() = msg + "; " + move_reframework_menu_key(dir);
 }
 }
