@@ -25,6 +25,8 @@
 #include <spdlog/spdlog.h>
 #include <utility/Module.hpp>
 
+#include "SF6GpuTime.hpp"
+
 namespace sf6lab {
 struct Lab {
     static Lab& get() {
@@ -246,8 +248,10 @@ struct Lab {
                 spdlog::info("[SF6VR] SPEED game speed {:.3f} ({:.1f} ticks a second for 60), headset {:.0f} Hz{}", speed, (t - s_ticks) / span,
                     pace_hz.load(), (speed < 0.98 || speed > 1.02) ? " -- OFF by more than 2 percent (a load or hitch in this window?)" : "");
             }
-            spdlog::info("[SF6VR] PERF {:.1f} pairs/s, pair interval avg {:.2f} ms max {:.2f} ms, late pairs {}, mod cap wait {:.2f} ms per pair, render sync wait {:.2f} ms/s, period {:.2f} ms",
-                (p - s_pairs) / span, int_n ? int_sum_ms / int_n : 0.0, int_max_ms, late_pairs, (p - s_pairs) > 0 ? (double)(w - s_wait) / 1000.0 / (double)(p - s_pairs) : 0.0,
+            double gpu_avg = 0.0, gpu_max = 0.0;
+            sf6vr::GpuTime::get().take(gpu_avg, gpu_max);
+            spdlog::info("[SF6VR] PERF {:.1f} pairs/s, GPU interval per pair avg {:.2f} ms max {:.2f} ms, pair interval avg {:.2f} ms max {:.2f} ms, late pairs {}, mod cap wait {:.2f} ms per pair, render sync wait {:.2f} ms/s, period {:.2f} ms",
+                (p - s_pairs) / span, gpu_avg, gpu_max, int_n ? int_sum_ms / int_n : 0.0, int_max_ms, late_pairs, (p - s_pairs) > 0 ? (double)(w - s_wait) / 1000.0 / (double)(p - s_pairs) : 0.0,
                 sync_wait_us.load() / 1000.0 / span, pace_hz.load() > 0.0f ? 1000.0 / pace_hz.load() : 0.0);
             int_sum_ms = 0.0; int_max_ms = 0.0; int_n = 0; late_pairs = 0; sync_wait_us = 0;
             s_ticks = t; s_pairs = p; s_extra = e; s_mismatch = m; s_renders = r; s_wait = w;
