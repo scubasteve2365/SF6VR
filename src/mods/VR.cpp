@@ -2458,6 +2458,11 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
         const auto name = game_object->get_name();
         const auto name_hash = utility::hash(name);
 
+        // SF6VR lab: GUI names and skipping (black panel hunt)
+        if (!sf6lab::Lab::get().gui_should_draw(name)) {
+            return false;
+        }
+
         switch (name_hash) {
         // Don't mess with this, causes weird black boxes on the sides of the screen
         case "GUI_PillarBox"_fnv:
