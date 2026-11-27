@@ -15,6 +15,7 @@
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <set>
 #include <cmath>
 #include <array>
 #include <vector>
@@ -248,6 +249,19 @@ struct Lab {
         }
     }
 
+    // lab: which GUI objects are drawn ("guinames" logs each new name for 10 s) and which to skip ("hidegui <name>", "hidegui -" clears)
+    std::mutex gui_mtx{};
+    std::set<std::string> gui_seen{};
+    std::set<std::string> gui_hidden{};
+    std::chrono::steady_clock::time_point gui_log_until{};
+    bool gui_should_draw(const std::string& name) {
+        std::scoped_lock _{gui_mtx};
+        if (std::chrono::steady_clock::now() < gui_log_until && gui_seen.insert(name).second) {
+            spdlog::info("[SF6LAB] GUI drawn: {}", name);
+        }
+        return gui_hidden.empty() || gui_hidden.count(name) == 0;
+    }
+
     std::atomic<int> snap_state{0}; // 0 idle, 1 wanted (waiting for a left eye), 2 left copied, 3 both copied
     uint64_t snap_tick[2]{};
     std::string snap_stem{};
@@ -426,6 +440,16 @@ struct Lab {
             } else if (l.rfind("syncrender ", 0) == 0) {
                 sync_render = l.substr(11) != "0";
                 spdlog::info("[SF6LAB] cmd syncrender {}", sync_render.load());
+            } else if (l.rfind("guinames", 0) == 0) {
+                std::scoped_lock _{gui_mtx};
+                gui_seen.clear();
+                gui_log_until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+                spdlog::info("[SF6LAB] cmd guinames: logging GUI objects drawn for 10 s");
+            } else if (l.rfind("hidegui ", 0) == 0) {
+                std::scoped_lock _{gui_mtx};
+                const auto n = l.substr(8);
+                if (n == "-") gui_hidden.clear(); else gui_hidden.insert(n);
+                spdlog::info("[SF6LAB] cmd hidegui {}", n);
             } else if (l.rfind("trace", 0) == 0) {
                 trace_n = 0;
                 spdlog::info("[SF6LAB] cmd trace");
