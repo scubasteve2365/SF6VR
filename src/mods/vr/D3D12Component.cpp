@@ -406,6 +406,10 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
                         D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON, &GUID_WICPixelFormat24bppBGR);
                     spdlog::info("[SF6LAB] snapshot {} {} (game tick {}, {} x {})", SUCCEEDED(hr) ? "saved" : "FAILED", png.string(),
                         lab.snap_tick[i], snap_tex[i]->GetDesc().Width, snap_tex[i]->GetDesc().Height);
+                    const auto jpg = dir / (lab.snap_stem + (i == 0 ? "_left.jpg" : "_right.jpg"));
+                    const auto jhr = DirectX::SaveWICTextureToFile(command_queue, snap_tex[i].Get(), GUID_ContainerFormatJpeg, jpg.wstring().c_str(),
+                        D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_COMMON, &GUID_WICPixelFormat24bppBGR);
+                    spdlog::info("[SF6VR] SNAPSHOT {} {}", SUCCEEDED(jhr) ? "saved" : "FAILED", jpg.string());
                 }
                 // the ImGui target too (the mod menu's source), when the menu is open
                 if (sf6vr::Menu::get().open.load()) {

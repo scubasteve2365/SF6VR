@@ -27,7 +27,7 @@
 #include <utility/Module.hpp>
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "SF6 VR build 3";
+inline constexpr const char* VERSION = "SF6 VR build 4";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -83,7 +83,11 @@ struct Menu {
     std::atomic<bool> open{false};
     std::atomic<bool> block_input{false};
     std::atomic<bool> picture_steady{false};
-    std::string notice{}; // shown in red at the top of the menu (for example: restart once) // Virtual Desktop: draw the menu into the eye images instead of a quad // open, or closed but a key or button is still held
+    std::string notice{}; // shown in red at the top of the menu (for example: restart once)
+    // Snapshot row: the menu closes, 3 s later both eyes are saved (reframework\data\snapshots, PNG and JPG)
+    std::chrono::steady_clock::time_point snapshot_at{};
+    bool snapshot_pending{false};
+    std::function<void()> take_snapshot{}; // set by VR // Virtual Desktop: draw the menu into the eye images instead of a quad // open, or closed but a key or button is still held
     int tab{0};
     int row{0};
     int resolution_now{100}; // what this launch uses
@@ -199,6 +203,13 @@ struct Menu {
                 [this](int d) { s.resolution_pct = std::clamp((int)std::lround(s.resolution_pct / 5.0) * 5 + 5 * d, 50, 200); if (apply_resolution) apply_resolution(s.resolution_pct); changed("resolution"); },
                 [this]() { return "Picture sharpness per eye, in percent of the size your headset asks for. Applies on the next launch. Running now: " +
                     std::to_string(resolution_now) + "%. Next launch: " + std::to_string(s.resolution_pct) + "%. Higher costs frame rate."; }});
+            r.push_back({"Snapshot", Button, []() { return std::string{"Press A"}; },
+                [this](int) {
+                    snapshot_pending = true;
+                    snapshot_at = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+                    set_open(false, "Snapshot: both eyes in 3 s");
+                },
+                []() { return std::string{"Closes this menu and saves what both eyes see 3 seconds later, so you can show it to the mod's author. Files go to reframework\\data\\snapshots in the game folder."}; }});
             r.push_back({"HUD", Choice, [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
                 [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },
                 [this]() { return std::string{s.hud_mode == 0 ? "Fixed: the health bars and timer stay in place in the room, in front of where you recentered." :
@@ -262,6 +273,13 @@ struct Menu {
         }
         const WORD pressed = buttons & ~prev_buttons;
         prev_buttons = buttons;
+
+        if (snapshot_pending && now >= snapshot_at) {
+            snapshot_pending = false;
+            if (take_snapshot) {
+                take_snapshot();
+            }
+        }
 
         // both sticks held 0.5 s toggles
         const bool sticks = (buttons & XINPUT_GAMEPAD_LEFT_THUMB) && (buttons & XINPUT_GAMEPAD_RIGHT_THUMB);

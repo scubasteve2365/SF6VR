@@ -3410,6 +3410,7 @@ void VR::sf6vr_menu_tick() {
             return p;
         };
         menu.do_recenter = [this]() { recenter_view(); };
+        menu.take_snapshot = []() { sf6lab::Lab::get().request_snapshot("menu"); };
         menu.apply_resolution = [this](int pct) {
             m_resolution_scale->value() = (float)pct / 100.0f;
             g_framework->request_save_config();
@@ -3441,6 +3442,20 @@ void VR::sf6vr_menu_tick() {
     }
 
     menu.poll();
+
+    // SF6VR: each eye's field of view and offset once VR runs (for the "picture off to the right and down" report, build 3)
+    {
+        static bool s_fov_logged = false;
+        if (!s_fov_logged && m_openxr->ready() && m_openxr->stage_views.size() >= 2 && m_openxr->views.size() >= 2) {
+            s_fov_logged = true;
+            for (int i = 0; i < 2; ++i) {
+                const auto& f = m_openxr->views[i].fov;
+                const auto& p = m_openxr->views[i].pose.position;
+                spdlog::info("[SF6VR] EYEVIEW {} fov left {:.2f} right {:.2f} up {:.2f} down {:.2f} deg, offset ({:.4f}, {:.4f}, {:.4f}) m",
+                    i == 0 ? "left" : "right", f.angleLeft * 57.2958f, f.angleRight * 57.2958f, f.angleUp * 57.2958f, f.angleDown * 57.2958f, p.x, p.y, p.z);
+            }
+        }
+    }
 
     // SF6VR: the game drew its picture at its own size (config.ini was read before the mod wrote the eye size): it then sits small
     // in a corner of each eye. Tell the player once to restart (the next start reads the eye size the mod saved).

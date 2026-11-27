@@ -288,6 +288,12 @@ struct Lab {
         }
     }
 
+    void request_snapshot(const char* why) {
+        snap_stem = fmt::format("snap_{}", std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
+        snap_state = 1;
+        spdlog::info("[SF6VR] SNAPSHOT requested ({}): {}", why, snap_stem);
+    }
+
     void poll_commands() {
         const auto path = data_dir() / "sf6vr_cmd.txt";
         std::error_code ec{};
@@ -324,8 +330,7 @@ struct Lab {
                 trace_n = 0;
                 spdlog::info("[SF6LAB] cmd trace");
             } else if (l.rfind("snap", 0) == 0) {
-                snap_stem = fmt::format("snap_{}", std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count());
-                snap_state = 1;
+                request_snapshot("lab command");
                 spdlog::info("[SF6LAB] cmd snap {}", snap_stem);
             }
         }
