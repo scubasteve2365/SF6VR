@@ -193,17 +193,11 @@ inline void force_windowed_mode() {
         msg += "; EYESIZE from the last VR start " + std::to_string(cw) + "x" + std::to_string(ch) + ": " + set_window_resolution(text, cw, ch);
         std::ofstream{cfg, std::ios::binary | std::ios::trunc} << text;
     }
-    uint32_t w = 0, h = 0;
-    std::string note{};
-    if (query_eye_size(dir, w, h, note)) {
-        if (w != cw || h != ch) {
-            msg += "; EYESIZE runtime asks " + std::to_string(w) + "x" + std::to_string(h) + " (" + note + "): " + set_window_resolution(text, w, h) +
-                (cw > 0 ? " (changed since the last start)" : " (first VR start with this mod)");
-        } else {
-            msg += "; EYESIZE runtime agrees (" + note + ")";
-        }
-    } else {
-        msg += "; EYESIZE runtime not asked (" + note + ")";
+    // Build 3: no OpenXR call here any more. On Steve's RigA (build 2, 2026-11-27) the game never opened its window and the mod's
+    // log was never created: the startup thread was stuck in the runtime query (OpenXR loader and SteamVR loading DLLs while the
+    // game starts). The eye size now comes only from the last VR start; VR.cpp writes it, and config.ini, once OpenXR is running.
+    if (cw == 0 || ch == 0) {
+        msg += "; EYESIZE no eye size saved yet (first VR start with this mod): set once VR runs, full picture from the next start";
     }
 
     std::ofstream out{cfg, std::ios::binary | std::ios::trunc};

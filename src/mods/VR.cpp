@@ -1,6 +1,7 @@
 #define NOMINMAX
 
 #include <fstream>
+#include <sstream>
 #include <imgui.h>
 #include <imgui_internal.h>
 #include <glm/gtx/transform.hpp>
@@ -4155,6 +4156,17 @@ void VR::on_config_load(const utility::Config& cfg) {
             // remember this eye size for the next start (SF6Startup.hpp writes it into config.ini before the game reads it)
             const auto exe = utility::get_module_path(utility::get_executable());
             std::ofstream{sf6vr::eyesize_cache(std::filesystem::path{exe.value_or("")}.parent_path())} << get_hmd_width() << " " << get_hmd_height() << "\n";
+            const auto dir = std::filesystem::path{exe.value_or("")}.parent_path();
+            std::ifstream in{dir / "config.ini", std::ios::binary};
+            if (in) {
+                std::stringstream ss{};
+                ss << in.rdbuf();
+                in.close();
+                auto text = ss.str();
+                const auto note = sf6vr::set_window_resolution(text, get_hmd_width(), get_hmd_height());
+                std::ofstream{dir / "config.ini", std::ios::binary | std::ios::trunc} << text;
+                spdlog::info("[SF6VR] EYESIZE saved {}x{} for the next start; config.ini: {}", get_hmd_width(), get_hmd_height(), note);
+            }
         }
         spdlog::info("[SF6VR] EYESIZE eye size {}x{} (runtime's size times Resolution {:.2f}); the game's back buffer will be made this size",
             get_hmd_width(), get_hmd_height(), m_resolution_scale->value());
