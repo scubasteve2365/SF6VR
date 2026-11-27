@@ -2469,6 +2469,7 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
         case "FadeInOutBlack"_fnv:
         case "FadeInOutWhite"_fnv:
         case "GUIBlackMask"_fnv:
+        case "fade"_fnv: // SF6VR: SF6's fade to black stays a screen overlay (as a world panel it was a black rectangle in front of the player)
         case "GenomeCodexGUI"_fnv:
         case "sm42_020_keystrokeDevice01A_gimmick"_fnv: // this one is the keypad in the locker room...
             return true;
