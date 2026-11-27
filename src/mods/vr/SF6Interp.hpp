@@ -40,8 +40,41 @@ struct Interp {
         if (t == nullptr) {
             return 0;
         }
-        auto d = utility::re_transform::get_joint_array_data(*t);
-        return d != nullptr ? (int)d->numElements : 0;
+        static auto tr_t = sdk::find_type_definition("via.Transform");
+        static auto get_joints = tr_t != nullptr ? tr_t->get_method("get_Joints") : nullptr;
+        if (get_joints == nullptr) {
+            return 0;
+        }
+        auto arr = get_joints->call<sdk::SystemArray*>(sdk::get_thread_context(), t);
+        return arr != nullptr ? (int)arr->size() : 0;
+    }
+
+    // gate test: move each kept object's transform (whole object) on extra pairs, through via.Transform get/set_Position
+    std::vector<Vector4f> saved_pos{};
+    void move_objects(float dy, bool restore_old) {
+        static auto tr_t = sdk::find_type_definition("via.Transform");
+        static auto getp = tr_t->get_method("get_Position");
+        static auto setp = tr_t->get_method("set_Position");
+        if (getp == nullptr || setp == nullptr) {
+            return;
+        }
+        auto ctx = sdk::get_thread_context();
+        if (!restore_old) {
+            saved_pos.assign(fighters.size(), {});
+        }
+        for (size_t i = 0; i < fighters.size(); ++i) {
+            if (restore_old) {
+                Vector4f p = saved_pos[i];
+                setp->call<void*>(ctx, fighters[i], &p);
+            } else {
+                Vector4f p{};
+                p = sdk::get_transform_position(fighters[i]);
+                saved_pos[i] = p;
+                Vector4f q = p;
+                q.y += dy;
+                setp->call<void*>(ctx, fighters[i], &q);
+            }
+        }
     }
 
     // main thread (game tick)
@@ -85,10 +118,15 @@ struct Interp {
             }
         }
         std::sort(all.begin(), all.end(), [](auto& a, auto& b) { return a.first > b.first; });
-        for (size_t i = 0; i < all.size() && i < 2; ++i) {
-            fighters.push_back(all[i].second);
+        // gate test: lift every motion object with joints (fighters and the crowd), so any visible one answers the question
+        std::string counts{};
+        for (size_t i = 0; i < all.size(); ++i) {
+            if (i < 12) counts += std::to_string(all[i].first) + " ";
+            if (all[i].first > 0 && fighters.size() < 64) {
+                fighters.push_back(all[i].second);
+            }
         }
-        spdlog::info("[SF6LAB] INTERP {} motion objects, kept the {} biggest as fighters", all.size(), fighters.size());
+        spdlog::info("[SF6LAB] INTERP {} motion objects (joint counts, biggest first: {}), {} kept for the lift test", all.size(), counts, fighters.size());
     }
 
     // before the extra pair's render passes (main thread, inside on_end_rendering)
@@ -97,20 +135,7 @@ struct Interp {
         if (m == 0.0f || fighters.empty() || applied) {
             return;
         }
-        saved.assign(fighters.size(), {});
-        for (size_t f = 0; f < fighters.size(); ++f) {
-            auto t = fighters[f];
-            const int n = joint_count(t);
-            auto mats = utility::re_transform::get_joint_matrices(*t);
-            if (n <= 0 || mats == nullptr) {
-                continue;
-            }
-            saved[f].resize(n);
-            for (int j = 0; j < n; ++j) {
-                saved[f][j] = mats->data[j].worldMatrix;
-                mats->data[j].worldMatrix[3].y += m;
-            }
-        }
+        move_objects(m, false);
         applied = true;
         ++lifted_passes;
     }
@@ -120,13 +145,7 @@ struct Interp {
         if (!applied) {
             return;
         }
-        for (size_t f = 0; f < fighters.size() && f < saved.size(); ++f) {
-            auto t = fighters[f];
-            auto mats = utility::re_transform::get_joint_matrices(*t);
-            for (size_t j = 0; j < saved[f].size() && mats != nullptr; ++j) {
-                mats->data[j].worldMatrix = saved[f][j];
-            }
-        }
+        move_objects(0.0f, true);
         applied = false;
     }
 };
