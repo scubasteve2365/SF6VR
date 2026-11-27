@@ -170,8 +170,6 @@ void VR::on_view_get_size(REManagedObject* scene_view, float* result) {
                 // SF6VR: ResizeBuffers gets this size (D3D12Hook.cpp)
                 extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_w;
                 extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_h;
-                g_sf6vr_forced_backbuffer_w = get_hmd_width();
-                g_sf6vr_forced_backbuffer_h = get_hmd_height();
             }
 
             if (m_is_d3d12 && m_d3d12.is_initialized()) {
@@ -208,7 +206,7 @@ void VR::on_view_get_size(REManagedObject* scene_view, float* result) {
                                         static int s_nudges = 0;
                                         if (++s_nudges == 3) {
                                             auto& menu = sf6vr::Menu::get();
-                                            menu.notice = "VR set the game's picture size on this start. Restart the game once to get the full picture in the headset.";
+                                            menu.notice = "The game's picture size changed (new Resolution or first start). It is stretched to fit for now: restart the game once for full sharpness.";
                                             menu.set_open(true, "the game's picture size is wrong: restart notice");
                                             spdlog::warn("[SF6VR] EYESIZE the game kept a {}x{} picture: the menu asks the player to restart the game once",
                                                 backbuffer_size[0], backbuffer_size[1]);
@@ -3466,7 +3464,7 @@ void VR::sf6vr_menu_tick() {
         const auto aw = g_sf6vr_game_asked_w.load(), ah = g_sf6vr_game_asked_h.load();
         if (!s_told && aw > 0 && ah > 0 && is_hmd_active() && (std::abs((int)aw - (int)get_hmd_width()) > 50 || std::abs((int)ah - (int)get_hmd_height()) > 50)) {
             s_told = true;
-            menu.notice = "VR set the game's picture size on this start. Restart the game once to get the full picture in the headset.";
+            menu.notice = "The game's picture size changed (new Resolution or first start). It is stretched to fit for now: restart the game once for full sharpness.";
             menu.set_open(true, "the game's picture size is wrong: restart notice");
             spdlog::warn("[SF6VR] EYESIZE the game draws a {}x{} picture, the eyes are {}x{}: the menu asks the player to restart the game once",
                 aw, ah, get_hmd_width(), get_hmd_height());
@@ -4164,8 +4162,6 @@ void VR::on_config_load(const utility::Config& cfg) {
         // SF6VR: from now on the game's swap chain is created at the eye size (D3D12Hook::resize_buffers)
         extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_w;
         extern std::atomic<uint32_t> g_sf6vr_forced_backbuffer_h;
-        g_sf6vr_forced_backbuffer_w = get_hmd_width();
-        g_sf6vr_forced_backbuffer_h = get_hmd_height();
         spdlog::info("[SF6VR] {}", sf6vr::startup_log());
         {
             // remember this eye size for the next start (SF6Startup.hpp writes it into config.ini before the game reads it)
@@ -4183,7 +4179,7 @@ void VR::on_config_load(const utility::Config& cfg) {
                 spdlog::info("[SF6VR] EYESIZE saved {}x{} for the next start; config.ini: {}", get_hmd_width(), get_hmd_height(), note);
             }
         }
-        spdlog::info("[SF6VR] EYESIZE eye size {}x{} (runtime's size times Resolution {:.2f}); the game's back buffer will be made this size",
+        spdlog::info("[SF6VR] EYESIZE eye size {}x{} (runtime's size times Resolution {:.2f}); the game's picture is stretched to it if it differs",
             get_hmd_width(), get_hmd_height(), m_resolution_scale->value());
     }
 

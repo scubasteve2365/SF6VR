@@ -332,6 +332,58 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
 
     auto eye_texture = m_backbuffer_is_8bit ? backbuffer : m_converted_eye_tex.texture;
 
+    // SF6VR build 5: when the game's picture is not the eye size (its config.ini was read with another size: a changed Resolution
+    // or SteamVR resolution, or the first start), stretch it to the eye size instead of copying it 1:1. A 1:1 copy left the picture
+    // small in a corner (RigA build 1) or cut off to the right and bottom (RigA build 4 snapshots, 4848x4216 into 4280x3724).
+    {
+        const auto bd = backbuffer->GetDesc();
+        const uint32_t ew = vr->get_hmd_width(), eh = vr->get_hmd_height();
+        static d3d12::TextureContext s_src{}, s_dst{};
+        static ComPtr<ID3D12Resource> s_src_res{}, s_dst_res{};
+        static d3d12::CommandContext s_cmds{};
+        static bool s_cmds_ready = false;
+        static uint64_t s_scaled = 0;
+        if (ew > 0 && eh > 0 && (bd.Width != ew || bd.Height != eh) && vr->get_runtime()->is_openxr()) {
+            if (s_src_res == nullptr || s_src_res->GetDesc().Width != bd.Width || s_src_res->GetDesc().Height != bd.Height || s_src_res->GetDesc().Format != bd.Format ||
+                s_dst_res == nullptr || s_dst_res->GetDesc().Width != ew || s_dst_res->GetDesc().Height != eh) {
+                D3D12_HEAP_PROPERTIES hp{};
+                hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+                auto sd = bd;
+                sd.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
+                sd.Flags &= ~D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
+                auto dd = sd;
+                dd.Width = ew;
+                dd.Height = eh;
+                dd.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+                s_src_res.Reset();
+                s_dst_res.Reset();
+                if (FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &sd, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, nullptr, IID_PPV_ARGS(&s_src_res))) ||
+                    FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &dd, D3D12_RESOURCE_STATE_PRESENT, nullptr, IID_PPV_ARGS(&s_dst_res))) ||
+                    !s_src.setup(device, s_src_res.Get(), std::nullopt, std::nullopt, L"SF6VR scale source") ||
+                    !s_dst.setup(device, s_dst_res.Get(), std::nullopt, std::nullopt, L"SF6VR scaled eye")) {
+                    spdlog::error("[SF6VR] EYESIZE could not make the scaling textures: the picture is copied 1:1");
+                    s_src_res.Reset();
+                    s_dst_res.Reset();
+                } else {
+                    spdlog::info("[SF6VR] EYESIZE the game's picture {}x{} is stretched to the eye size {}x{} (restart the game for full sharpness)",
+                        bd.Width, bd.Height, ew, eh);
+                }
+                if (!s_cmds_ready) {
+                    s_cmds_ready = s_cmds.setup(L"SF6VR scale");
+                }
+            }
+            if (s_src_res != nullptr && s_dst_res != nullptr && s_cmds_ready && m_sprite_batch != nullptr) {
+                s_cmds.wait(INFINITE);
+                s_cmds.copy(eye_texture.Get(), s_src_res.Get(), D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+                render_srv_to_rtv(s_cmds.cmd_list.Get(), s_src, s_dst, D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_PRESENT);
+                s_cmds.has_commands = true;
+                s_cmds.execute();
+                eye_texture = s_dst_res;
+                ++s_scaled;
+            }
+        }
+    }
+
     auto runtime = vr->get_runtime();
     const auto frame_count = vr->m_render_frame_count;
 
