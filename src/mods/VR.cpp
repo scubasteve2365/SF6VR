@@ -66,6 +66,7 @@
 #include "../SF6Startup.hpp"
 #include "vr/SF6Online.hpp"
 #include "vr/SF6Menu.hpp"
+#include "vr/SF6Interp.hpp"
 #include "utility/Registry.hpp"
 #include "utility/ScopeGuard.hpp"
 
@@ -3065,6 +3066,7 @@ void VR::on_pre_begin_rendering(void* entry) {
         auto& lab = sf6lab::Lab::get();
         ++lab.renders;
         lab.render_tick[(m_frame_count + 1) % lab.render_tick.size()] = lab.ticks.load();
+        lab.render_extra[(m_frame_count + 1) % lab.render_extra.size()] = lab.in_extra_pair.load();
         lab.tr('B', m_frame_count + 1, lab.ticks.load());
         if ((m_frame_count + 1) % 2 == m_left_eye_interval) {
             lab.cap_wait();
@@ -3334,6 +3336,8 @@ void VR::on_end_rendering(void* entry) {
         if (!s_in_extra_pair && lab.want_extra_pair()) {
             ++lab.extra_pairs;
             s_in_extra_pair = true;
+            lab.in_extra_pair = true;
+            sf6vr::Interp::get().apply_lift(); // lab: joints moved for this pair only
 
             sdk::renderer::wait_rendering();
             sdk::renderer::begin_update_primitive();
@@ -3358,6 +3362,8 @@ void VR::on_end_rendering(void* entry) {
             m_in_render = false;
             inside_on_end = false;
             s_in_extra_pair = false;
+            sf6vr::Interp::get().restore();
+            lab.in_extra_pair = false;
         }
     }
 }
@@ -3388,6 +3394,9 @@ void VR::on_wait_rendering(void* entry) {
         ResetEvent(m_present_finished_event);
     }
 }
+
+void sf6vr_interp_find_request() { sf6vr::Interp::get().want_find = true; }
+void sf6vr_interp_lift(float m) { sf6vr::Interp::get().lift_m = m; }
 
 // SF6VR mod menu: setup once, poll input every game tick, one automatic recenter at start
 static std::unique_ptr<FunctionHook> g_sf6vr_xinput_hook{};
@@ -3440,6 +3449,10 @@ void VR::sf6vr_menu_tick() {
     }
 
     menu.poll();
+
+    if (sf6vr::Interp::get().want_find.load()) {
+        sf6vr::Interp::get().find(); // lab
+    }
 
     // SF6VR: each eye's field of view and offset once VR runs (for the "picture off to the right and down" report, build 3)
     {

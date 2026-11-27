@@ -27,6 +27,9 @@
 
 #include "SF6GpuTime.hpp"
 
+void sf6vr_interp_find_request();
+void sf6vr_interp_lift(float m);
+
 namespace sf6lab {
 struct Lab {
     static Lab& get() {
@@ -209,6 +212,10 @@ struct Lab {
         }
     }
 
+    std::atomic<bool> snap_extra_only{false};   // snapshot only an extra pair (lab: snapextra)
+    std::atomic<bool> in_extra_pair{false};     // set while the extra pair renders
+    std::array<std::atomic<bool>, 16> render_extra{};
+
     std::atomic<int> snap_state{0}; // 0 idle, 1 wanted (waiting for a left eye), 2 left copied, 3 both copied
     uint64_t snap_tick[2]{};
     std::string snap_stem{};
@@ -326,6 +333,14 @@ struct Lab {
             } else if (l.rfind("syncrender ", 0) == 0) {
                 sync_render = l.substr(11) != "0";
                 spdlog::info("[SF6LAB] cmd syncrender {}", sync_render.load());
+            } else if (l.rfind("fighters", 0) == 0) {
+                sf6vr_interp_find_request();
+            } else if (l.rfind("lift ", 0) == 0) {
+                sf6vr_interp_lift(std::stof(l.substr(5)));
+                spdlog::info("[SF6LAB] cmd lift {} m on extra pairs", l.substr(5));
+            } else if (l.rfind("snapextra", 0) == 0) {
+                snap_extra_only = true;
+                request_snapshot("lab, extra pair only");
             } else if (l.rfind("trace", 0) == 0) {
                 trace_n = 0;
                 spdlog::info("[SF6LAB] cmd trace");

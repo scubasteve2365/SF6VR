@@ -412,7 +412,14 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         static bool snap_cmds_ready = false;
         const auto st = lab.snap_state.load();
 
-        if ((st == 1 && left) || (st == 2 && !left)) {
+        const bool this_extra = lab.render_extra[frame_count % lab.render_extra.size()].load();
+        if (st == 1 && left && lab.snap_extra_only.load() && !this_extra) {
+            // lab snapextra: wait for an extra pair's left eye
+        } else if ((st == 1 && left) || (st == 2 && !left)) {
+            if (left && lab.snap_extra_only.load()) {
+                lab.snap_extra_only = false;
+                spdlog::info("[SF6LAB] snapshot of an extra pair (no game tick)");
+            }
             const int ei = left ? 0 : 1;
             const auto bb_desc = eye_texture->GetDesc();
 
