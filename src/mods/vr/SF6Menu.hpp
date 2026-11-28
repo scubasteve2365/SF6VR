@@ -29,12 +29,12 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "SF6 VR build 6";
+inline constexpr const char* VERSION = "SF6 VR build 7";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
     int hud_mode{0};                // 0 Fixed, 1 Follows head
-    int smooth_motion{1};           // 1 On: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
+    int smooth_motion{1};           // 0 Off, 1 Predict, 2 Blend: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
     float hud_size{1.0f}, hud_x{0.0f}, hud_y{0.0f}, hud_dist{1.0f}; // 1 m = praydog's 2D UI distance
     float menu_size{1.0f}, menu_x{0.0f}, menu_y{-0.15f}, menu_dist{1.6f};
 
@@ -119,11 +119,17 @@ struct Menu {
     std::chrono::steady_clock::time_point next_slot_scan{};
     std::array<bool, 4> slot_connected{};
 
+    void apply_smooth() {
+        s.smooth_motion = std::clamp(s.smooth_motion, 0, 2);
+        Smooth::get().enabled = (s.smooth_motion != 0);
+        Smooth::get().mode = s.smooth_motion == 2 ? 2 : 1;
+    }
+
     void init() {
         s.load();
         resolution_now = s.resolution_pct;
-        Smooth::get().enabled = (s.smooth_motion != 0);
-        spdlog::info("[SF6VR] MENU settings loaded from {}: resolution {}%, HUD {}, smooth motion {}", Settings::path().string(), s.resolution_pct, s.hud_mode == 0 ? "Fixed" : "Follows head", s.smooth_motion ? "on" : "off");
+        apply_smooth();
+        spdlog::info("[SF6VR] MENU settings loaded from {}: resolution {}%, HUD {}, smooth motion {}", Settings::path().string(), s.resolution_pct, s.hud_mode == 0 ? "Fixed" : "Follows head", s.smooth_motion == 0 ? "off" : s.smooth_motion == 2 ? "Blend" : "Predict");
     }
 
     void changed(const char* what) {
@@ -214,11 +220,13 @@ struct Menu {
                     set_open(false, "Snapshot: both eyes in 3 s");
                 },
                 []() { return std::string{"Closes this menu and saves what both eyes see 3 seconds later, so you can show it to the mod's author. Files go to reframework\\data\\snapshots in the game folder."}; }});
-            r.push_back({"Smooth motion", Choice, [this]() { return std::string{s.smooth_motion ? "On" : "Off"}; },
-                [this](int) { s.smooth_motion = 1 - s.smooth_motion; Smooth::get().enabled = (s.smooth_motion != 0); changed("smooth motion"); },
-                [this]() { return std::string{s.smooth_motion ?
-                    "On: in fights the picture updates at your headset's rate and the fighters are drawn in between their 60 animation frames, so motion looks even. The fight itself still runs at its normal 60 frames a second." :
-                    "Off: the fight is drawn 60 times a second and some frames are shown twice at 72 or 90 Hz, which can look like a stutter."}; }});
+            r.push_back({"Smooth motion", Choice, [this]() { return std::string{s.smooth_motion == 0 ? "Off" : s.smooth_motion == 2 ? "Blend" : "Predict"}; },
+                [this](int d) { s.smooth_motion = ((s.smooth_motion + (d < 0 ? 2 : 1)) % 3); apply_smooth(); changed("smooth motion"); },
+                [this]() { return std::string{s.smooth_motion == 0 ?
+                    "Off: the fighters move 60 times a second, so at 72 or 90 Hz some of their frames are shown twice, which can look like a stutter." :
+                    s.smooth_motion == 2 ?
+                    "Blend: the fighters are drawn between their last two animation frames at the exact moment each picture is shown. Perfectly even, but the fighters appear one fight frame (17 ms) late. The fight itself is not delayed." :
+                    "Predict: the fighters are drawn where their motion is heading at the exact moment each picture is shown. No delay; can overshoot a tiny bit when a move changes direction. The fight itself still runs at its normal 60 frames a second."}; }});
             r.push_back({"HUD", Choice, [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
                 [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },
                 [this]() { return std::string{s.hud_mode == 0 ? "Fixed: the health bars and timer stay in place in the room, in front of where you recentered." :

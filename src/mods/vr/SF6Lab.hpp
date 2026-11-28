@@ -76,7 +76,7 @@ struct Lab {
     std::atomic<bool> lab_override{false};
     std::atomic<bool> smooth_mode{false}; // set each tick from SF6Smooth
     std::atomic<float> fake_hz{0.0f};
-    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
+    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
     // Called each tick with the runtime's display period in ns (0 = VR not running).
@@ -333,6 +333,9 @@ struct Lab {
             } else if (l.rfind("fakehz ", 0) == 0) {
                 fake_hz = std::stof(l.substr(7));
                 spdlog::info("[SF6LAB] cmd fakehz {}", fake_hz.load());
+            } else if (l.rfind("smoothmode ", 0) == 0) {
+                cmd_smode = std::stoi(l.substr(11));
+                spdlog::info("[SF6LAB] cmd smoothmode {}", cmd_smode.load());
             } else if (l.rfind("smooth ", 0) == 0) {
                 cmd_smooth = std::stoi(l.substr(7));
                 spdlog::info("[SF6LAB] cmd smooth {}", cmd_smooth.load());

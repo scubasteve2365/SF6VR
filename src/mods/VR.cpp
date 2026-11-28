@@ -3512,6 +3512,7 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 sm.install();
                 if (const int c = lab.cmd_smooth.exchange(-1); c >= 0) { sm.enabled = (c != 0); }
                 if (const int c = lab.cmd_fill.exchange(-1); c >= 0) { sm.fill_held = (c != 0); }
+                if (const int c = lab.cmd_smode.exchange(-1); c >= 0) { sm.mode = c; }
                 const bool want = sm.enabled.load() && !lab.lab_override.load() && sm.fight_running() && lab.headset_hz > 60.5f && lab.headset_hz <= 120.5f;
                 if (want != sm.active.load()) {
                     spdlog::info("[SF6VR] SMOOTH {} ({})", want ? "on: game ticks at the headset rate, fight held to 60 frames a second" : "off: 60 ticks a second plus extra stereo pairs",

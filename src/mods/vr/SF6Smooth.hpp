@@ -35,7 +35,13 @@ struct Smooth {
     }
 
     std::atomic<bool> enabled{true};      // menu "Smooth motion"
-    std::atomic<bool> fill_held{true};    // lab: pose held ticks half a frame on
+    std::atomic<bool> fill_held{true};    // lab: pose the fighters at all (smoothfill 0 = only hold the fight update)
+    // 1 Predict: every tick the fighters are posed at the tick's real time, extrapolated from the last two fight frames
+    //   (no delay, can overshoot by a fraction of a frame where a move turns sharply).
+    // 2 Blend: every tick posed between the last two fight frames at the tick's real time, shown one fight frame
+    //   (16.7 ms) later than the fight logic, never overshoots.
+    std::atomic<int> mode{1};
+    double frac{0.0};                     // fight time ahead of the last fight frame, in frames, for this tick
     std::atomic<bool> active{false};      // smooth pacing in use right now (fight running, headset 61..120 Hz)
 
     // ---- the fight update hook ----
@@ -87,8 +93,10 @@ struct Smooth {
         // pattern stays 5 of 6 instead of drifting.
         if (credit >= 0.9) {
             credit -= 1.0;
+            frac = std::clamp(credit, 0.0, 1.0);
             return true;
         }
+        frac = std::clamp(credit, 0.0, 1.0);
         held_this_tick = true;
         ++flow_held;
         return false;
@@ -225,37 +233,39 @@ struct Smooth {
                 }
                 f.root_cur = sdk::get_transform_position(f.tr);
                 f.frames = std::min(f.frames + 1, 2);
-                continue;
             }
             if (f.frames < 2) {
                 continue;
             }
-            // held tick: half a frame on from the last real frame
+            // pose at this tick's real time: t along prev -> cur (t = 1 is the last fight frame)
+            const float t = (float)(mode.load() == 2 ? frac : 1.0 + frac);
+            if (std::abs(t - 1.0f) < 0.01f) {
+                continue; // exactly the fight frame the game already posed
+            }
             const auto d = f.root_cur - f.root_prev;
             if (glm::length(Vector3f{d}) > 0.75f) {
                 ++skipped_teleport; // a jump cut (round start, a throw's warp): don't guess
                 continue;
             }
-            Vector4f root = f.root_cur + d * 0.5f;
+            Vector4f root = f.root_prev + d * t;
             root.w = f.root_cur.w;
             sdk::set_transform_position(f.tr, root);
             for (size_t i = 0; i < f.joints.size(); ++i) {
                 const auto& a = f.prev[i];
                 const auto& b = f.cur[i];
-                Vector4f p = b.p + (b.p - a.p) * 0.5f;
+                Vector4f p = a.p + (b.p - a.p) * t;
                 p.w = b.p.w;
                 glm::quat qa = a.r;
                 if (glm::dot(qa, b.r) < 0.0f) {
                     qa = -qa;
                 }
-                glm::quat q = b.r + (b.r - qa) * 0.5f;
-                q = glm::normalize(q);
+                glm::quat q = glm::normalize(qa + (b.r - qa) * t);
                 sdk::set_joint_local_position(f.joints[i], p);
                 sdk::set_joint_local_rotation(f.joints[i], q);
             }
             ++filled;
         }
-        if (held) {
+        {
             fill_us_sum += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
             ++fill_n;
         }
@@ -268,9 +278,9 @@ struct Smooth {
         if (c == s_calls) {
             return;
         }
-        spdlog::info("[SF6VR] SMOOTH {}: fight updates {:.1f}/s run, {:.1f}/s held; held ticks posed {:.1f}/s ({:.3f} ms each), {} fighters, jump cuts skipped {}",
+        spdlog::info("[SF6VR] SMOOTH {}: fight updates {:.1f}/s run, {:.1f}/s held; poses {:.1f}/s (mode {}) ({:.3f} ms each), {} fighters, jump cuts skipped {}",
             active.load() ? "on" : "off", (double)((c - s_calls) - (h - s_held)) / span, (double)(h - s_held) / span,
-            (double)(filled - s_filled) / span, fill_n > 0 ? fill_us_sum / fill_n / 1000.0 : 0.0, fighters.size(), skipped_teleport);
+            (double)(filled - s_filled) / span, mode.load() == 2 ? "Blend" : "Predict", fill_n > 0 ? fill_us_sum / fill_n / 1000.0 : 0.0, fighters.size(), skipped_teleport);
         s_calls = c; s_held = h; s_filled = filled;
         fill_us_sum = 0.0; fill_n = 0;
     }
