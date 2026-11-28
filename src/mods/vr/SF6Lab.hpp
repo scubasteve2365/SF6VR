@@ -82,7 +82,8 @@ struct Lab {
     std::atomic<bool> chain_pre_after_begin{false};
     std::atomic<bool> rf_dec{false};
     std::atomic<int> rf_mode{1};
-    std::atomic<float> smooth_max_hz{120.0f}; // lab "smoothmax <hz>" // rfdec 1 = step back, rfdec 2 = step forward
+    std::atomic<float> smooth_max_hz{120.0f};
+    std::atomic<bool> delay_render{true}; // lab "delayrender 0/1" // lab "smoothmax <hz>" // rfdec 1 = step back, rfdec 2 = step forward
     std::vector<std::string> chain_pre_list() {
         std::scoped_lock _{skip_mtx};
         return chain_pre;
@@ -346,6 +347,9 @@ struct Lab {
                 lab_override = false;
                 headset_hz = 0.0f;
                 spdlog::info("[SF6LAB] cmd auto: pacing follows the headset");
+            } else if (l.rfind("delayrender ", 0) == 0) {
+                delay_render = (l.substr(12) == "1");
+                spdlog::info("[SF6LAB] cmd delayrender {}", delay_render.load());
             } else if (l.rfind("smoothmax ", 0) == 0) {
                 smooth_max_hz = std::stof(l.substr(10));
                 spdlog::info("[SF6LAB] cmd smoothmax {}", smooth_max_hz.load());

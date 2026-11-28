@@ -62,6 +62,7 @@
 #include "utility/Memory.hpp"
 #include <utility/String.hpp>
 
+#include "Hooks.hpp"
 #include "vr/SF6Lab.hpp" // SF6VR feasibility lab
 #include "../SF6Startup.hpp"
 #include "vr/SF6Online.hpp"
@@ -2094,9 +2095,16 @@ void VR::disable_bad_effects() {
             }
         }
     } else if (is_sf6) {
-        // Must be on in SF6 or left eye gets stuck
+        // Must be on in SF6 or left eye gets stuck (praydog). SF6VR lab: "delayrender 0" turns it off to test whether the
+        // right eye's one-tick-old moving objects come from delayed rendering.
         if (set_delay_render_enable_method != nullptr) {
-            set_delay_render_enable_method->call<void*>(context, true);
+            static bool s_last = true;
+            const bool want = sf6lab::Lab::get().delay_render.load();
+            set_delay_render_enable_method->call<void*>(context, want);
+            if (want != s_last) {
+                s_last = want;
+                spdlog::info("[SF6LAB] DelayRenderEnable set to {}", want);
+            }
         }
     }
 
@@ -3354,6 +3362,14 @@ void VR::on_end_rendering(void* entry) {
         const auto pre_list = sf6lab::Lab::get().chain_pre_list();
         auto run_pre = [&]() {
             for (const auto& n : pre_list) {
+                if (!n.empty() && n[0] == '!') { // "!Name": the game's own function, no REFramework callbacks
+                    auto f = app->get_function(n.substr(1));
+                    auto orig = Hooks::get()->get_original_entry(n.substr(1));
+                    if (f != nullptr && orig != nullptr) {
+                        orig(f->entry);
+                    }
+                    continue;
+                }
                 if (auto f = app->get_function(n); f != nullptr) {
                     f->func(f->entry);
                 }

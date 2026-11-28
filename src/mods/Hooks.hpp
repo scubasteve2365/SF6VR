@@ -9,6 +9,16 @@ class Hooks : public Mod {
 public:
     static std::shared_ptr<Hooks>& get();
 
+    // SF6VR lab: the game's own function for an application entry, without REFramework's per-entry callbacks
+    void (*get_original_entry(std::string_view name) const)(void*) {
+        for (const auto& [n, f] : m_application_entry_hooks) {
+            if (n != nullptr && name == n) {
+                return f;
+            }
+        }
+        return nullptr;
+    }
+
 public:
     Hooks();
 
