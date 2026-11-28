@@ -3375,12 +3375,49 @@ void VR::on_end_rendering(void* entry) {
         auto run_layer_update = [&]() {
             auto root = sdk::renderer::get_root_layer();
             if (root == nullptr) return;
+            if (sf6lab::Lab::get().layer_all.load()) {
+                // every layer under the root, depth first (Fable step 7)
+                std::function<void(sdk::renderer::RenderLayer*, int)> walk = [&](sdk::renderer::RenderLayer* l, int d) {
+                    if (l == nullptr || d > 8) return;
+                    if (l != root) l->update();
+                    auto& kids = l->get_layers();
+                    for (auto k : kids) walk(k, d + 1);
+                };
+                walk(root, 0);
+                return;
+            }
             for (auto l : root->find_all_scene_layers()) {
                 if (l != nullptr) l->update();
             }
         };
         if (layer_upd == 1) {
             run_layer_update();
+        }
+        // SF6VR lab: Fable bisection list (FABLE_SCENE_BUFFER.md, second pass). Game functions by RVA (base 0x140000000 on 1.0.0.34).
+        if (const int b = sf6lab::Lab::get().bisect.load(); b != 0) {
+            static const auto base = (uintptr_t)utility::get_executable();
+            auto G = [&](uintptr_t va) { return *(void**)(base + (va - 0x140000000)); };
+            using F1 = void (*)(void*);
+            auto call1 = [&](uintptr_t fva, void* a) { ((F1)(base + (fva - 0x140000000)))(a); };
+            using Kick = void (*)(void*, void*, int, int);
+            using Wait = void (*)(void*, void*);
+            auto JS = G(0x1518f0a78);
+            auto ER = G(0x1518f0b08);
+            if (b == 2 && ER != nullptr && JS != nullptr) {
+                call1(0x14847db70, ER);
+                ((Wait)(base + (0x146f518c0 - 0x140000000)))(JS, (uint8_t*)ER + 0x9b0);
+            } else if (b == 3) {
+                const std::pair<uintptr_t, uintptr_t> calls[] = {
+                    {0x14830e5e0, 0x1518f0bd8}, {0x1482dc610, 0x1518f0b18}, {0x14856b110, 0x151c60d38}, {0x1483549a0, 0x1518f0ba8},
+                    {0x1483d6110, 0x1518f0b48}, {0x1484010c0, 0x1518f0b30}, {0x148492c10, 0x1518f0ae8}, {0x14847bfb0, 0x1518f0b08},
+                    {0x14847edc0, 0x1518f0b00}};
+                const int mask = sf6lab::Lab::get().bisect_mask.load();
+                for (int i = 0; i < 9; ++i) {
+                    if ((mask >> i) & 1) {
+                        if (auto a = G(calls[i].second); a != nullptr) call1(calls[i].first, a);
+                    }
+                }
+            }
         }
         // SF6VR lab (Fable lead b): singleton G2 (pointer at exe+0x118F0B60); BeginRendering picks buffer +0x180 = (+0x1d ? +0x178 : +0x170).
         // "g2flip 1": flip +0x1d for the right eye's pass, put it back after.
@@ -3627,7 +3664,7 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 auto& sm = sf6vr::Smooth::get();
                 sm.install();
                 sm.tick = lab.ticks.load() + 1; // this tick's number (on_tick below counts it)
-                if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2); }
+                if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2 || c == 4); sm.alt_mod3 = (c >= 3); }
                 if (const int c = lab.cmd_redirty.exchange(-1); c >= 0) { sm.redirty = c; }
                 if (const int c = lab.cmd_smooth.exchange(-1); c >= 0) { sm.enabled = (c != 0); }
                 if (const int c = lab.cmd_fill.exchange(-1); c >= 0) { sm.fill_held = (c != 0); }

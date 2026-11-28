@@ -85,6 +85,8 @@ struct Lab {
     std::atomic<float> smooth_max_hz{120.0f};
     std::atomic<bool> delay_render{true};
     std::atomic<int> layer_upd{0};
+    std::atomic<bool> layer_all{false};
+    std::atomic<int> bisect{0}, bisect_mask{0x1ff}; // lab "bisect <n> [mask]"
     std::atomic<int> g2_log{0};
     std::atomic<bool> g2_flip{false}; // lab "layerupd 0|1|2" // lab "delayrender 0/1" // lab "smoothmax <hz>" // rfdec 1 = step back, rfdec 2 = step forward
     std::vector<std::string> chain_pre_list() {
@@ -355,8 +357,14 @@ struct Lab {
             } else if (l.rfind("g2flip ", 0) == 0) {
                 g2_flip = (l.substr(7) == "1");
                 spdlog::info("[SF6LAB] cmd g2flip {}", g2_flip.load());
+            } else if (l.rfind("bisect ", 0) == 0) {
+                int n = 0, m = 0x1ff;
+                sscanf(l.c_str() + 7, "%d %x", &n, &m);
+                bisect = n; bisect_mask = m;
+                spdlog::info("[SF6LAB] cmd bisect {} mask {:x}", n, m);
             } else if (l.rfind("layerupd ", 0) == 0) {
-                layer_upd = std::stoi(l.substr(9));
+                layer_upd = std::stoi(l.substr(9)) % 10;
+                layer_all = std::stoi(l.substr(9)) >= 10; // 11/12 = every layer
                 spdlog::info("[SF6LAB] cmd layerupd {}", layer_upd.load());
             } else if (l.rfind("delayrender ", 0) == 0) {
                 delay_render = (l.substr(12) == "1");

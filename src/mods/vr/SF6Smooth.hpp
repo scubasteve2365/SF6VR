@@ -42,7 +42,8 @@ struct Smooth {
     //   (16.7 ms) later than the fight logic, never overshoots.
     std::atomic<int> mode{1};
     std::atomic<bool> alt_lift{false};
-    std::atomic<bool> alt_root{false};    // lab "altlift 1": raise the fighters 0.6 m on even game ticks only (which eye is stale?)
+    std::atomic<bool> alt_root{false};
+    std::atomic<bool> alt_mod3{false}; // lift on ticks divisible by 3: tells "previous" from "next" tick    // lab "altlift 1": raise the fighters 0.6 m on even game ticks only (which eye is stale?)
     std::atomic<uint64_t> tick{0};        // game tick, set by VR.cpp (same count as the lab's)
     double frac{0.0};                     // fight time ahead of the last fight frame, in frames, for this tick
     std::atomic<bool> active{false};      // smooth pacing in use right now (fight running, headset 61..120 Hz)
@@ -224,12 +225,12 @@ struct Smooth {
                 for (auto& f : fighters) {
                     if (f.frames == 0) { f.root_prev = sdk::get_transform_position(f.tr); f.frames = 1; }
                     auto p = f.root_prev;
-                    if (tick.load() % 2 == 0) p.y += 0.6f;
+                    if (alt_mod3.load() ? (tick.load() % 3 == 0) : (tick.load() % 2 == 0)) p.y += 0.6f;
                     sdk::set_transform_position(f.tr, p);
                 }
                 return;
             }
-            if (tick.load() % 2 == 0) {
+            if (alt_mod3.load() ? (tick.load() % 3 == 0) : (tick.load() % 2 == 0)) {
                 for (auto& f : fighters) {
                     for (size_t i = 0; i < std::min<size_t>(2, f.joints.size()); ++i) {
                         auto p = sdk::get_joint_local_position(f.joints[i]);
