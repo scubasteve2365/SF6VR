@@ -3180,6 +3180,7 @@ void VR::on_pre_begin_rendering(void* entry) {
 
 void VR::on_begin_rendering(void* entry) {
     //spdlog::info("BeginRendering");
+    sf6vr::Smooth::get().on_begin_rendering_post(); // SF6VR build 8: both eyes draw this tick's animated meshes
 }
 
 void VR::on_pre_end_rendering(void* entry) {
@@ -3728,7 +3729,7 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 if (const int c = lab.cmd_eyefix.exchange(-1); c >= 0) { sm.eye_fix = c; spdlog::info("[SF6LAB] eyefix {}", c); }
                 if (const int c = lab.cmd_eyelog.exchange(-1); c >= 0) { sm.eye_log = c; }
                 sm.on_tick_start();
-                if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2 || c == 4); sm.alt_mod3 = (c >= 3); }
+                if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2 || c == 4 || c == 5); sm.alt_mod3 = (c == 3 || c == 4); sm.alt_ramp = (c == 5); }
                 if (const int c = lab.cmd_redirty.exchange(-1); c >= 0) { sm.redirty = c; }
                 if (const int c = lab.cmd_smooth.exchange(-1); c >= 0) { sm.enabled = (c != 0); }
                 if (const int c = lab.cmd_fill.exchange(-1); c >= 0) { sm.fill_held = (c != 0); }

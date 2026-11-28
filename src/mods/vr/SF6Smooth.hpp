@@ -44,7 +44,8 @@ struct Smooth {
     std::atomic<int> mode{1};
     std::atomic<bool> alt_lift{false};
     std::atomic<bool> alt_root{false};
-    std::atomic<bool> alt_mod3{false}; // lift on ticks divisible by 3: tells "previous" from "next" tick    // lab "altlift 1": raise the fighters 0.6 m on even game ticks only (which eye is stale?)
+    std::atomic<bool> alt_mod3{false};
+    std::atomic<bool> alt_ramp{false}; // altlift 5: whole fighter climbs 5 cm every tick // lift on ticks divisible by 3: tells "previous" from "next" tick    // lab "altlift 1": raise the fighters 0.6 m on even game ticks only (which eye is stale?)
     std::atomic<uint64_t> tick{0};        // game tick, set by VR.cpp (same count as the lab's)
     double frac{0.0};                     // fight time ahead of the last fight frame, in frames, for this tick
     std::atomic<bool> active{false};      // smooth pacing in use right now (fight running, headset 61..120 Hz)
@@ -226,7 +227,8 @@ struct Smooth {
                 for (auto& f : fighters) {
                     if (f.frames == 0) { f.root_prev = sdk::get_transform_position(f.tr); f.frames = 1; }
                     auto p = f.root_prev;
-                    if (alt_mod3.load() ? (tick.load() % 3 == 0) : (tick.load() % 2 == 0)) p.y += 0.6f;
+                    if (alt_ramp.load()) p.y += 0.05f * (float)(tick.load() % 20); // steady climb, 5 cm a tick, wraps every 20
+                    else if (alt_mod3.load() ? (tick.load() % 3 == 0) : (tick.load() % 2 == 0)) p.y += 0.6f;
                     sdk::set_transform_position(f.tr, p);
                 }
                 return;
@@ -325,7 +327,7 @@ struct Smooth {
     // [blk+0x10] picks which half of the joint palette is drawn and flips on every BeginRendering. The right eye's extra
     // BeginRendering flips it back to last tick's half. "eyefix 1": save it at the start of the tick, write it back before the
     // right eye's pass. "eyelog N": log the fields for N passes.
-    std::atomic<int> eye_fix{0};
+    std::atomic<int> eye_fix{5}; // 5 = build 8 eye sync (default), 0 = off; 1-4 lab variants
     std::atomic<int> eye_log{0};
     struct MeshPar { uintptr_t mesh{}; uint32_t saved{}; uint32_t saved18{}; uint32_t left2bc{}, left2c0{}; };
     std::vector<MeshPar> meshes{};
@@ -357,13 +359,13 @@ struct Smooth {
                 auto go = go_m->call<::REGameObject*>(ctx, c);
                 auto ns = go != nullptr ? name_m->call<::SystemString*>(ctx, go) : nullptr;
                 const auto name = ns != nullptr ? utility::re_string::get_string(ns) : std::string{};
-                if (name.rfind("esf", 0) == 0) meshes.push_back({(uintptr_t)c, 0});
+                if (eye_fix.load() == 5 || name.rfind("esf", 0) == 0) meshes.push_back({(uintptr_t)c, 0});
             }
         }
         static size_t s_last = 999999;
         if (meshes.size() != s_last) {
             s_last = meshes.size();
-            spdlog::info("[SF6LAB] EYELOG {} via.render.Mesh in the scene, {} on esf* objects", total, meshes.size());
+            spdlog::info("[SF6VR] EYESYNC {} via.render.Mesh in the scene, {} kept", total, meshes.size());
         }
     }
 
@@ -380,9 +382,53 @@ struct Smooth {
         spdlog::info("[SF6LAB] EYELOG {} tick {} meshes {}: {}", where, tick.load(), meshes.size(), out);
     }
 
+    // Build 8 eye sync: every via.render.Mesh's joint palette offset (mesh+0x2bc, +0x2c0) is chosen anew by every BeginRendering, from
+    // one of two halves; the first BeginRendering of a tick picks the half holding this tick's matrices, every later one (the right
+    // eye, extra pairs) the other half = last tick. So: after the tick's first BeginRendering remember each mesh's offsets, after
+    // every later BeginRendering of the same tick write them back. Lab proof: RE_NOTES 2026-11-28 "eye fix".
+    bool first_br{true};
+    double find_us_sum{0.0};
+    uint64_t find_n{0};
+    double sync_us_sum{0.0};
+    uint64_t sync_n{0}, sync_writes{0};
+    void on_begin_rendering_post() {
+        if (eye_fix.load() != 5) return;
+        const auto t0 = std::chrono::steady_clock::now();
+        if (first_br) {
+            first_br = false;
+            for (auto& mp : meshes) {
+                mp.left2bc = *(uint32_t*)(mp.mesh + 0x2bc);
+                mp.left2c0 = *(uint32_t*)(mp.mesh + 0x2c0);
+            }
+        } else {
+            for (auto& mp : meshes) {
+                *(uint32_t*)(mp.mesh + 0x2bc) = mp.left2bc;
+                *(uint32_t*)(mp.mesh + 0x2c0) = mp.left2c0;
+            }
+            ++sync_writes;
+        }
+        sync_us_sum += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+        ++sync_n;
+    }
+
     // start of each game tick (before the left eye's BeginRendering)
     void on_tick_start() {
+        first_br = true;
         if (eye_fix.load() == 0 && eye_log.load() <= 0) return;
+        if (eye_fix.load() == 5) {
+            const auto t0 = std::chrono::steady_clock::now();
+            find_meshes(); // every tick: never keep a pointer to a mesh the game may have freed
+            find_us_sum += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
+            ++find_n;
+            static auto s_rep = std::chrono::steady_clock::now();
+            if (const auto n = std::chrono::steady_clock::now(); n - s_rep > std::chrono::seconds(5)) {
+                s_rep = n;
+                spdlog::info("[SF6VR] EYESYNC {} meshes, mesh list {:.3f} ms a tick, sync {:.3f} ms a pass, {} later passes fixed",
+                    meshes.size(), find_n ? find_us_sum / find_n / 1000.0 : 0.0, sync_n ? sync_us_sum / sync_n / 1000.0 : 0.0, sync_writes);
+                find_us_sum = 0; find_n = 0; sync_us_sum = 0; sync_n = 0; sync_writes = 0;
+            }
+            return;
+        }
         if (meshes.empty() || std::chrono::steady_clock::now() - last_mesh_find > std::chrono::seconds(2)) find_meshes();
         for (auto& mp : meshes) {
             const auto blk = *(uintptr_t*)(mp.mesh + 0xf8);
