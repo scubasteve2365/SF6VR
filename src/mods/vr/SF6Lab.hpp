@@ -83,7 +83,10 @@ struct Lab {
     std::atomic<bool> rf_dec{false};
     std::atomic<int> rf_mode{1};
     std::atomic<float> smooth_max_hz{120.0f};
-    std::atomic<bool> delay_render{true}; // lab "delayrender 0/1" // lab "smoothmax <hz>" // rfdec 1 = step back, rfdec 2 = step forward
+    std::atomic<bool> delay_render{true};
+    std::atomic<int> layer_upd{0};
+    std::atomic<int> g2_log{0};
+    std::atomic<bool> g2_flip{false}; // lab "layerupd 0|1|2" // lab "delayrender 0/1" // lab "smoothmax <hz>" // rfdec 1 = step back, rfdec 2 = step forward
     std::vector<std::string> chain_pre_list() {
         std::scoped_lock _{skip_mtx};
         return chain_pre;
@@ -347,6 +350,14 @@ struct Lab {
                 lab_override = false;
                 headset_hz = 0.0f;
                 spdlog::info("[SF6LAB] cmd auto: pacing follows the headset");
+            } else if (l.rfind("g2log ", 0) == 0) {
+                g2_log = std::stoi(l.substr(6));
+            } else if (l.rfind("g2flip ", 0) == 0) {
+                g2_flip = (l.substr(7) == "1");
+                spdlog::info("[SF6LAB] cmd g2flip {}", g2_flip.load());
+            } else if (l.rfind("layerupd ", 0) == 0) {
+                layer_upd = std::stoi(l.substr(9));
+                spdlog::info("[SF6LAB] cmd layerupd {}", layer_upd.load());
             } else if (l.rfind("delayrender ", 0) == 0) {
                 delay_render = (l.substr(12) == "1");
                 spdlog::info("[SF6LAB] cmd delayrender {}", delay_render.load());

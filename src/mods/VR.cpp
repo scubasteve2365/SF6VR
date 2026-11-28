@@ -3074,6 +3074,15 @@ void VR::on_pre_begin_rendering(void* entry) {
         // SF6VR lab: remember the game tick this render starts from; cap stereo pairs at the pace rate (left eyes)
         auto& lab = sf6lab::Lab::get();
         ++lab.renders;
+        if (lab.g2_log.load() > 0) {
+            static const auto base = (uintptr_t)utility::get_executable();
+            auto g2 = *(uintptr_t*)(base + 0x118F0B60);
+            if (g2 != 0) {
+                spdlog::info("[SF6LAB] G2 frame {} tick {} +0x1d={} +0x170={:x} +0x178={:x} +0x180={:x}", m_frame_count + 1, lab.ticks.load(),
+                    *(uint8_t*)(g2 + 0x1d), *(uintptr_t*)(g2 + 0x170), *(uintptr_t*)(g2 + 0x178), *(uintptr_t*)(g2 + 0x180));
+            }
+            --lab.g2_log;
+        }
         lab.render_tick[(m_frame_count + 1) % lab.render_tick.size()] = lab.ticks.load();
         lab.tr('B', m_frame_count + 1, lab.ticks.load());
         if ((m_frame_count + 1) % 2 == m_left_eye_interval) {
@@ -3360,6 +3369,32 @@ void VR::on_end_rendering(void* entry) {
             }
         }
         const auto pre_list = sf6lab::Lab::get().chain_pre_list();
+        // SF6VR lab: "layerupd 1|2": run RenderLayer::update() on every via.render.layer.Scene layer before the right eye's
+        // pass (1) or right after its BeginRendering (2) (Fable 2026-11-28, FABLE_SCENE_BUFFER.md)
+        const int layer_upd = sf6lab::Lab::get().layer_upd.load();
+        auto run_layer_update = [&]() {
+            auto root = sdk::renderer::get_root_layer();
+            if (root == nullptr) return;
+            for (auto l : root->find_all_scene_layers()) {
+                if (l != nullptr) l->update();
+            }
+        };
+        if (layer_upd == 1) {
+            run_layer_update();
+        }
+        // SF6VR lab (Fable lead b): singleton G2 (pointer at exe+0x118F0B60); BeginRendering picks buffer +0x180 = (+0x1d ? +0x178 : +0x170).
+        // "g2flip 1": flip +0x1d for the right eye's pass, put it back after.
+        uint8_t* g2_flag = nullptr;
+        uint8_t g2_old = 0;
+        if (sf6lab::Lab::get().g2_flip.load()) {
+            static const auto base = (uintptr_t)utility::get_executable();
+            auto g2 = *(uintptr_t*)(base + 0x118F0B60);
+            if (g2 != 0) {
+                g2_flag = (uint8_t*)(g2 + 0x1d);
+                g2_old = *g2_flag;
+                *g2_flag = g2_old ? 0 : 1;
+            }
+        }
         auto run_pre = [&]() {
             for (const auto& n : pre_list) {
                 if (!n.empty() && n[0] == '!') { // "!Name": the game's own function, no REFramework callbacks
@@ -3381,6 +3416,9 @@ void VR::on_end_rendering(void* entry) {
         }
         for (auto func : chain) {
             //spdlog::info("Calling {}", func->description);
+            if (layer_upd == 2 && std::string_view{func->get_description()} == "RenderGUI") {
+                run_layer_update();
+            }
             if (pre_after_begin && std::string_view{func->get_description()} == "RenderGUI") {
                 run_pre(); // right after BeginRendering
             }
@@ -3389,6 +3427,10 @@ void VR::on_end_rendering(void* entry) {
                 continue;
             }
             func->func(func->entry);
+        }
+
+        if (g2_flag != nullptr) {
+            *g2_flag = g2_old;
         }
 
         restore_camera();
