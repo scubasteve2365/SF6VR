@@ -26,6 +26,7 @@
 #include "sdk/REGameObject.hpp"
 #include "sdk/REString.hpp"
 #include "sdk/SystemArray.hpp"
+#include "sdk/ManagedObject.hpp"
 
 namespace sf6vr {
 struct Smooth {
@@ -318,6 +319,103 @@ struct Smooth {
                 }
             }
         }
+    }
+
+    // ---- right eye: joint palette parity (OPUS_MESH_SUBMIT.md). Each fighter via.render.Mesh has a joint block blk = [mesh+0xf8];
+    // [blk+0x10] picks which half of the joint palette is drawn and flips on every BeginRendering. The right eye's extra
+    // BeginRendering flips it back to last tick's half. "eyefix 1": save it at the start of the tick, write it back before the
+    // right eye's pass. "eyelog N": log the fields for N passes.
+    std::atomic<int> eye_fix{0};
+    std::atomic<int> eye_log{0};
+    struct MeshPar { uintptr_t mesh{}; uint32_t saved{}; uint32_t saved18{}; uint32_t left2bc{}, left2c0{}; };
+    std::vector<MeshPar> meshes{};
+    std::chrono::steady_clock::time_point last_mesh_find{};
+
+    void find_meshes() {
+        last_mesh_find = std::chrono::steady_clock::now();
+        meshes.clear();
+        // every via.render.Mesh in the scene whose GameObject name starts with "esf" (fighters and their parts)
+        auto ctx = sdk::get_thread_context();
+        auto scene = sdk::get_current_scene();
+        static auto scene_t = sdk::find_type_definition("via.Scene");
+        static auto mesh_t = sdk::find_type_definition("via.render.Mesh");
+        static auto comp_t = sdk::find_type_definition("via.Component");
+        static auto go_t = sdk::find_type_definition("via.GameObject");
+        if (scene == nullptr || scene_t == nullptr || mesh_t == nullptr || comp_t == nullptr || go_t == nullptr) {
+            spdlog::info("[SF6LAB] EYELOG mesh types missing (mesh type {})", mesh_t != nullptr);
+            return;
+        }
+        static auto find_m = scene_t->get_method("findComponents(System.Type)");
+        static auto go_m = comp_t->get_method("get_GameObject");
+        static auto name_m = go_t->get_method("get_Name");
+        const auto arr = find_m->call<sdk::SystemArray*>(ctx, scene, mesh_t->get_runtime_type());
+        size_t total = 0;
+        if (arr != nullptr) {
+            for (auto c : *arr) {
+                if (c == nullptr) continue;
+                ++total;
+                auto go = go_m->call<::REGameObject*>(ctx, c);
+                auto ns = go != nullptr ? name_m->call<::SystemString*>(ctx, go) : nullptr;
+                const auto name = ns != nullptr ? utility::re_string::get_string(ns) : std::string{};
+                if (name.rfind("esf", 0) == 0) meshes.push_back({(uintptr_t)c, 0});
+            }
+        }
+        static size_t s_last = 999999;
+        if (meshes.size() != s_last) {
+            s_last = meshes.size();
+            spdlog::info("[SF6LAB] EYELOG {} via.render.Mesh in the scene, {} on esf* objects", total, meshes.size());
+        }
+    }
+
+    void log_meshes(const char* where) {
+        if (eye_log.load() <= 0) return;
+        --eye_log;
+        std::string out{};
+        for (size_t i = 0; i < meshes.size() && i < 4; ++i) {
+            const auto m = meshes[i].mesh;
+            const auto blk = *(uintptr_t*)(m + 0xf8);
+            out += fmt::format("[mesh {:x} +167={} blk {:x} +10={} +18={} +2bc={:x} +2c0={:x}] ", m, *(uint8_t*)(m + 0x167), blk,
+                blk ? *(uint32_t*)(blk + 0x10) : 0, blk ? *(uint32_t*)(blk + 0x18) : 0, *(uint32_t*)(m + 0x2bc), *(uint32_t*)(m + 0x2c0));
+        }
+        spdlog::info("[SF6LAB] EYELOG {} tick {} meshes {}: {}", where, tick.load(), meshes.size(), out);
+    }
+
+    // start of each game tick (before the left eye's BeginRendering)
+    void on_tick_start() {
+        if (eye_fix.load() == 0 && eye_log.load() <= 0) return;
+        if (meshes.empty() || std::chrono::steady_clock::now() - last_mesh_find > std::chrono::seconds(2)) find_meshes();
+        for (auto& mp : meshes) {
+            const auto blk = *(uintptr_t*)(mp.mesh + 0xf8);
+            mp.saved = blk ? *(uint32_t*)(blk + 0x10) : 0;
+            mp.saved18 = blk ? *(uint32_t*)(blk + 0x18) : 0;
+        }
+        log_meshes("tick start");
+    }
+
+    // right before the right eye's pass (inside on_end_rendering)
+    void before_right_eye() {
+        log_meshes("before right");
+        const int fx = eye_fix.load();
+        if (fx == 0) return;
+        for (auto& mp : meshes) {
+            mp.left2bc = *(uint32_t*)(mp.mesh + 0x2bc);
+            mp.left2c0 = *(uint32_t*)(mp.mesh + 0x2c0);
+            const auto blk = *(uintptr_t*)(mp.mesh + 0xf8);
+            if (blk == 0) continue;
+            if (fx == 1 || fx == 3) *(uint32_t*)(blk + 0x10) = mp.saved;
+            if (fx == 2) *(uint32_t*)(blk + 0x10) ^= 1;
+            if (fx == 3) *(uint32_t*)(blk + 0x18) = mp.saved18;
+        }
+    }
+
+    // right after the right eye's BeginRendering (fix 4): use the left eye's palette offsets
+    void after_right_begin() {
+        if (eye_fix.load() != 4) return;
+        for (auto& mp : meshes) {
+            *(uint32_t*)(mp.mesh + 0x2bc) = mp.left2bc;
+            *(uint32_t*)(mp.mesh + 0x2c0) = mp.left2c0;
+        }
+        log_meshes("after right begin");
     }
 
     // 5 s report line (from the lab's report)

@@ -3341,6 +3341,7 @@ void VR::on_end_rendering(void* entry) {
 
         // SF6VR lab: "chainpre <name>" runs an engine step once more right before the right eye's pass
         sf6vr::Smooth::get().before_second_eye(); // lab: redirty
+        sf6vr::Smooth::get().before_right_eye();  // joint palette parity
         // SF6VR lab: find the renderer's frame counter (the value get_RenderFrame returns) and, with "rfdec 1", step it back by
         // one before the right eye so its BeginRendering lands on the same frame slot as the left eye's.
         {
@@ -3393,6 +3394,52 @@ void VR::on_end_rendering(void* entry) {
         if (layer_upd == 1) {
             run_layer_update();
         }
+        // SF6VR lab: "jobdump" (read only): log the job structs of via.render.EntityRenderer and the renderer's known job, each qword
+        // shown as exe+RVA when it points into the exe, so the job functions registered by the protected constructor can be located.
+        if (sf6lab::Lab::get().job_dump.exchange(false)) {
+            const auto base = (uintptr_t)utility::get_executable();
+            const auto dos = (IMAGE_DOS_HEADER*)base;
+            const auto nt = (IMAGE_NT_HEADERS64*)(base + dos->e_lfanew);
+            const auto size = (uintptr_t)nt->OptionalHeader.SizeOfImage;
+            auto fmt_q = [&](uintptr_t v) {
+                if (v >= base && v < base + size) return fmt::format("exe+{:x}", v - base);
+                return fmt::format("{:x}", v);
+            };
+            auto dump = [&](const char* what, uintptr_t p, size_t bytes) {
+                std::string line{};
+                for (size_t o = 0; o < bytes; o += 8) {
+                    line += fmt::format("+{:x}={} ", o, fmt_q(*(uintptr_t*)(p + o)));
+                }
+                spdlog::info("[SF6LAB] JOBDUMP {} at {:x}: {}", what, p, line);
+            };
+            auto R = *(uintptr_t*)(base + 0x118F0B98);
+            auto ER = *(uintptr_t*)(base + 0x118F0B08);
+            spdlog::info("[SF6LAB] JOBDUMP exe base {:x} size {:x}, renderer {:x}, EntityRenderer {:x}", base, size, R, ER);
+            if (R != 0) dump("renderer job +0x37f0 (known fn exe+8361d50)", R + 0x37f0, 0xc0);
+            if (ER != 0) {
+                for (uintptr_t o : {0xf0, 0x2b0, 0x9b0, 0xb70, 0xd30}) {
+                    dump(fmt::format("EntityRenderer job +0x{:x}", o).c_str(), ER + o, 0xc0);
+                }
+                dump("EntityRenderer vtable area +0x0", ER, 0x80);
+                // meshes in ER+0xd50 (count ER+0xd58): vtable and its +0x60/+0x68/+0xa0 functions, grouped
+                auto arr = *(uintptr_t**)(ER + 0xd50);
+                const auto cnt = *(uint32_t*)(ER + 0xd58);
+                std::map<uintptr_t, int> vts{};
+                std::map<uintptr_t, uintptr_t> sample{};
+                for (uint32_t i = 0; arr != nullptr && i < cnt && i < 20000; ++i) {
+                    auto m = arr[i];
+                    if (m == 0) continue;
+                    auto vt = *(uintptr_t*)m;
+                    ++vts[vt];
+                    sample.emplace(vt, m);
+                }
+                spdlog::info("[SF6LAB] JOBDUMP meshes {} in ER+0xd50, {} vtables", cnt, vts.size());
+                for (auto& [vt, n] : vts) {
+                    spdlog::info("[SF6LAB] JOBDUMP mesh vtable {} x{} (sample {:x}): +60={} +68={} +a0={}", fmt_q(vt), n, sample[vt],
+                        fmt_q(*(uintptr_t*)(vt + 0x60)), fmt_q(*(uintptr_t*)(vt + 0x68)), fmt_q(*(uintptr_t*)(vt + 0xa0)));
+                }
+            }
+        }
         // SF6VR lab: Fable bisection list (FABLE_SCENE_BUFFER.md, second pass). Game functions by RVA (base 0x140000000 on 1.0.0.34).
         if (const int b = sf6lab::Lab::get().bisect.load(); b != 0) {
             static const auto base = (uintptr_t)utility::get_executable();
@@ -3403,7 +3450,18 @@ void VR::on_end_rendering(void* entry) {
             using Wait = void (*)(void*, void*);
             auto JS = G(0x1518f0a78);
             auto ER = G(0x1518f0b08);
-            if (b == 2 && ER != nullptr && JS != nullptr) {
+            if (b == 8 && JS != nullptr) {
+                // Opus test 3: an extra BeginRendering, then what EndRendering does first: wait for the job at [R+0x3b90], clear it
+                auto R = (uint8_t*)G(0x1518f0b98);
+                if (auto f = app->get_function("BeginRendering"); f != nullptr && R != nullptr) {
+                    f->func(f->entry);
+                    auto h = *(void**)(R + 0x3b90);
+                    if (h != nullptr) {
+                        ((Wait)(base + (0x146f518c0 - 0x140000000)))(JS, h);
+                        *(void**)(R + 0x3b90) = nullptr;
+                    }
+                }
+            } else if (b == 2 && ER != nullptr && JS != nullptr) {
                 call1(0x14847db70, ER);
                 ((Wait)(base + (0x146f518c0 - 0x140000000)))(JS, (uint8_t*)ER + 0x9b0);
             } else if (b == 3) {
@@ -3453,6 +3511,9 @@ void VR::on_end_rendering(void* entry) {
         }
         for (auto func : chain) {
             //spdlog::info("Calling {}", func->description);
+            if (std::string_view{func->get_description()} == "RenderGUI") {
+                sf6vr::Smooth::get().after_right_begin();
+            }
             if (layer_upd == 2 && std::string_view{func->get_description()} == "RenderGUI") {
                 run_layer_update();
             }
@@ -3664,6 +3725,9 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 auto& sm = sf6vr::Smooth::get();
                 sm.install();
                 sm.tick = lab.ticks.load() + 1; // this tick's number (on_tick below counts it)
+                if (const int c = lab.cmd_eyefix.exchange(-1); c >= 0) { sm.eye_fix = c; spdlog::info("[SF6LAB] eyefix {}", c); }
+                if (const int c = lab.cmd_eyelog.exchange(-1); c >= 0) { sm.eye_log = c; }
+                sm.on_tick_start();
                 if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2 || c == 4); sm.alt_mod3 = (c >= 3); }
                 if (const int c = lab.cmd_redirty.exchange(-1); c >= 0) { sm.redirty = c; }
                 if (const int c = lab.cmd_smooth.exchange(-1); c >= 0) { sm.enabled = (c != 0); }

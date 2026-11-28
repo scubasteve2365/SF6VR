@@ -85,6 +85,7 @@ struct Lab {
     std::atomic<float> smooth_max_hz{120.0f};
     std::atomic<bool> delay_render{true};
     std::atomic<int> layer_upd{0};
+    std::atomic<bool> job_dump{false}; // lab "jobdump": log the EntityRenderer job structs (read only)
     std::atomic<bool> layer_all{false};
     std::atomic<int> bisect{0}, bisect_mask{0x1ff}; // lab "bisect <n> [mask]"
     std::atomic<int> g2_log{0};
@@ -98,7 +99,7 @@ struct Lab {
         for (auto& x : chain_skip) { if (x == n) return true; }
         return false;
     }
-    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
+    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}, cmd_eyefix{-1}, cmd_eyelog{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
     // Called each tick with the runtime's display period in ns (0 = VR not running).
@@ -362,6 +363,8 @@ struct Lab {
                 sscanf(l.c_str() + 7, "%d %x", &n, &m);
                 bisect = n; bisect_mask = m;
                 spdlog::info("[SF6LAB] cmd bisect {} mask {:x}", n, m);
+            } else if (l == "jobdump") {
+                job_dump = true;
             } else if (l.rfind("layerupd ", 0) == 0) {
                 layer_upd = std::stoi(l.substr(9)) % 10;
                 layer_all = std::stoi(l.substr(9)) >= 10; // 11/12 = every layer
@@ -376,6 +379,10 @@ struct Lab {
                 rf_mode = std::stoi(l.substr(6));
                 rf_dec = rf_mode.load() != 0;
                 spdlog::info("[SF6LAB] cmd rfdec {}", rf_dec.load());
+            } else if (l.rfind("eyefix ", 0) == 0) {
+                cmd_eyefix = std::stoi(l.substr(7));
+            } else if (l.rfind("eyelog ", 0) == 0) {
+                cmd_eyelog = std::stoi(l.substr(7));
             } else if (l.rfind("redirty ", 0) == 0) {
                 cmd_redirty = std::stoi(l.substr(8));
                 spdlog::info("[SF6LAB] cmd redirty {}", cmd_redirty.load());
