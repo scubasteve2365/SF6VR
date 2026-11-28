@@ -3265,6 +3265,17 @@ void VR::on_end_rendering(void* entry) {
                 }), chain.end());
             }
 
+            {
+                auto all = app->generate_chain("UpdateBehavior", "EndRendering");
+                std::string an{};
+                for (auto& func : all) { an += std::string{func->get_description()} + ", "; }
+                spdlog::info("[SF6VR] RIGHTEYE whole tick ({} steps): {}", all.size(), an);
+            }
+            {
+                std::string names{};
+                for (auto& func : chain) { names += std::string{func->get_description()} + ", "; }
+                spdlog::info("[SF6VR] RIGHTEYE chain ({} steps): {}", chain.size(), names);
+            }
             if (sdk::GameIdentity::get().tdb_ver() < 73) {
                 chain.erase(std::remove_if(chain.begin(), chain.end(), [](auto& func) {
                     return func->get_description() == std::string_view{"RenderLandscape"};
@@ -3311,9 +3322,28 @@ void VR::on_end_rendering(void* entry) {
             prerender_gui->func(prerender_gui->entry);
         }
 
+        // SF6VR lab: "chainpre <name>" runs an engine step once more right before the right eye's pass
+        const auto pre_list = sf6lab::Lab::get().chain_pre_list();
+        auto run_pre = [&]() {
+            for (const auto& n : pre_list) {
+                if (auto f = app->get_function(n); f != nullptr) {
+                    f->func(f->entry);
+                }
+            }
+        };
+        const bool pre_after_begin = sf6lab::Lab::get().chain_pre_after_begin.load();
+        if (!pre_after_begin) {
+            run_pre();
+        }
         for (auto func : chain) {
             //spdlog::info("Calling {}", func->description);
-
+            if (pre_after_begin && std::string_view{func->get_description()} == "RenderGUI") {
+                run_pre(); // right after BeginRendering
+            }
+            // SF6VR lab: "chainskip <name>" leaves a step out of the right eye's pass (find what moves the fighters)
+            if (sf6lab::Lab::get().chain_skipped(func->get_description())) {
+                continue;
+            }
             func->func(func->entry);
         }
 

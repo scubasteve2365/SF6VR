@@ -76,6 +76,19 @@ struct Lab {
     std::atomic<bool> lab_override{false};
     std::atomic<bool> smooth_mode{false}; // set each tick from SF6Smooth
     std::atomic<float> fake_hz{0.0f};
+    std::mutex skip_mtx{};
+    std::vector<std::string> chain_skip{};
+    std::vector<std::string> chain_pre{};
+    std::atomic<bool> chain_pre_after_begin{false};
+    std::vector<std::string> chain_pre_list() {
+        std::scoped_lock _{skip_mtx};
+        return chain_pre;
+    }
+    bool chain_skipped(std::string_view n) {
+        std::scoped_lock _{skip_mtx};
+        for (auto& x : chain_skip) { if (x == n) return true; }
+        return false;
+    }
     std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
@@ -330,6 +343,19 @@ struct Lab {
                 lab_override = false;
                 headset_hz = 0.0f;
                 spdlog::info("[SF6LAB] cmd auto: pacing follows the headset");
+            } else if (l.rfind("chainpos ", 0) == 0) {
+                chain_pre_after_begin = (l.substr(9) == "1");
+                spdlog::info("[SF6LAB] cmd chainpos {}", chain_pre_after_begin.load() ? "after BeginRendering" : "before the pass");
+            } else if (l.rfind("chainpre ", 0) == 0) {
+                std::scoped_lock _{skip_mtx};
+                const auto n = l.substr(9);
+                if (n == "none") chain_pre.clear(); else chain_pre.push_back(n);
+                spdlog::info("[SF6LAB] cmd chainpre {} ({} added)", n, chain_pre.size());
+            } else if (l.rfind("chainskip ", 0) == 0) {
+                std::scoped_lock _{skip_mtx};
+                const auto n = l.substr(10);
+                if (n == "none") chain_skip.clear(); else chain_skip.push_back(n);
+                spdlog::info("[SF6LAB] cmd chainskip {} ({} skipped)", n, chain_skip.size());
             } else if (l.rfind("fakehz ", 0) == 0) {
                 fake_hz = std::stof(l.substr(7));
                 spdlog::info("[SF6LAB] cmd fakehz {}", fake_hz.load());
