@@ -41,6 +41,9 @@ struct Smooth {
     // 2 Blend: every tick posed between the last two fight frames at the tick's real time, shown one fight frame
     //   (16.7 ms) later than the fight logic, never overshoots.
     std::atomic<int> mode{1};
+    std::atomic<bool> alt_lift{false};
+    std::atomic<bool> alt_root{false};    // lab "altlift 1": raise the fighters 0.6 m on even game ticks only (which eye is stale?)
+    std::atomic<uint64_t> tick{0};        // game tick, set by VR.cpp (same count as the lab's)
     double frac{0.0};                     // fight time ahead of the last fight frame, in frames, for this tick
     std::atomic<bool> active{false};      // smooth pacing in use right now (fight running, headset 61..120 Hz)
 
@@ -212,6 +215,31 @@ struct Smooth {
         }
         const bool held = held_this_tick;
         held_this_tick = false;
+        if (alt_lift.load()) {
+            if (fighters.empty() || std::chrono::steady_clock::now() - last_find > std::chrono::seconds(2)) {
+                find_fighters();
+            }
+            if (alt_root.load()) {
+                // move the whole object (transform position) instead of joints: stale too?
+                for (auto& f : fighters) {
+                    if (f.frames == 0) { f.root_prev = sdk::get_transform_position(f.tr); f.frames = 1; }
+                    auto p = f.root_prev;
+                    if (tick.load() % 2 == 0) p.y += 0.6f;
+                    sdk::set_transform_position(f.tr, p);
+                }
+                return;
+            }
+            if (tick.load() % 2 == 0) {
+                for (auto& f : fighters) {
+                    for (size_t i = 0; i < std::min<size_t>(2, f.joints.size()); ++i) {
+                        auto p = sdk::get_joint_local_position(f.joints[i]);
+                        p.y += 0.6f;
+                        sdk::set_joint_local_position(f.joints[i], p);
+                    }
+                }
+            }
+            return;
+        }
         if (!active.load() || !fill_held.load()) {
             if (!fighters.empty() && !fight_running()) {
                 fighters.clear();
@@ -268,6 +296,26 @@ struct Smooth {
         {
             fill_us_sum += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
             ++fill_n;
+        }
+    }
+
+    // lab "redirty 1": before the right eye's pass, write the fighters' root and joints back unchanged so the engine sees them as
+    // changed again (does the right eye then get this tick's pose?)
+    std::atomic<int> redirty{0};
+    void before_second_eye() {
+        const int r = redirty.load();
+        if (r == 0) {
+            return;
+        }
+        for (auto& f : fighters) {
+            const auto p = sdk::get_transform_position(f.tr);
+            sdk::set_transform_position(f.tr, p);
+            if (r >= 2) {
+                for (auto j : f.joints) {
+                    sdk::set_joint_local_position(j, sdk::get_joint_local_position(j));
+                    sdk::set_joint_local_rotation(j, sdk::get_joint_local_rotation(j));
+                }
+            }
         }
     }
 

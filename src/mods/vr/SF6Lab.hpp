@@ -80,6 +80,9 @@ struct Lab {
     std::vector<std::string> chain_skip{};
     std::vector<std::string> chain_pre{};
     std::atomic<bool> chain_pre_after_begin{false};
+    std::atomic<bool> rf_dec{false};
+    std::atomic<int> rf_mode{1};
+    std::atomic<float> smooth_max_hz{120.0f}; // lab "smoothmax <hz>" // rfdec 1 = step back, rfdec 2 = step forward
     std::vector<std::string> chain_pre_list() {
         std::scoped_lock _{skip_mtx};
         return chain_pre;
@@ -89,7 +92,7 @@ struct Lab {
         for (auto& x : chain_skip) { if (x == n) return true; }
         return false;
     }
-    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
+    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
     // Called each tick with the runtime's display period in ns (0 = VR not running).
@@ -343,6 +346,19 @@ struct Lab {
                 lab_override = false;
                 headset_hz = 0.0f;
                 spdlog::info("[SF6LAB] cmd auto: pacing follows the headset");
+            } else if (l.rfind("smoothmax ", 0) == 0) {
+                smooth_max_hz = std::stof(l.substr(10));
+                spdlog::info("[SF6LAB] cmd smoothmax {}", smooth_max_hz.load());
+            } else if (l.rfind("rfdec ", 0) == 0) {
+                rf_mode = std::stoi(l.substr(6));
+                rf_dec = rf_mode.load() != 0;
+                spdlog::info("[SF6LAB] cmd rfdec {}", rf_dec.load());
+            } else if (l.rfind("redirty ", 0) == 0) {
+                cmd_redirty = std::stoi(l.substr(8));
+                spdlog::info("[SF6LAB] cmd redirty {}", cmd_redirty.load());
+            } else if (l.rfind("altlift ", 0) == 0) {
+                cmd_altlift = std::stoi(l.substr(8));
+                spdlog::info("[SF6LAB] cmd altlift {}", cmd_altlift.load());
             } else if (l.rfind("chainpos ", 0) == 0) {
                 chain_pre_after_begin = (l.substr(9) == "1");
                 spdlog::info("[SF6LAB] cmd chainpos {}", chain_pre_after_begin.load() ? "after BeginRendering" : "before the pass");

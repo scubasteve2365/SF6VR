@@ -3323,6 +3323,34 @@ void VR::on_end_rendering(void* entry) {
         }
 
         // SF6VR lab: "chainpre <name>" runs an engine step once more right before the right eye's pass
+        sf6vr::Smooth::get().before_second_eye(); // lab: redirty
+        // SF6VR lab: find the renderer's frame counter (the value get_RenderFrame returns) and, with "rfdec 1", step it back by
+        // one before the right eye so its BeginRendering lands on the same frame slot as the left eye's.
+        {
+            auto& lab = sf6lab::Lab::get();
+            static std::vector<size_t> s_cand{};
+            static bool s_scanned = false;
+            static int s_rounds = 0;
+            auto r = sdk::renderer::get_renderer();
+            const auto rf = r != nullptr ? r->get_render_frame() : std::nullopt;
+            if (rf.has_value()) {
+                auto base = (uint32_t*)r;
+                if (!s_scanned) {
+                    for (size_t i = 0; i < 0x4000 / 4; ++i) { if (base[i] == *rf) s_cand.push_back(i * 4); }
+                    s_scanned = true;
+                } else if (s_rounds < 20) {
+                    std::erase_if(s_cand, [&](size_t o) { return *(uint32_t*)((uintptr_t)r + o) != *rf; });
+                    if (++s_rounds == 20) {
+                        std::string os{};
+                        for (auto o : s_cand) { os += fmt::format("0x{:x} ", o); }
+                        spdlog::info("[SF6LAB] RENDERFRAME {} offsets holding get_RenderFrame ({}): {}", s_cand.size(), *rf, os);
+                    }
+                }
+                if (lab.rf_dec.load() && s_rounds >= 20 && !s_cand.empty()) {
+                    for (auto o : s_cand) { *(uint32_t*)((uintptr_t)r + o) += (lab.rf_mode.load() == 2 ? 1u : (uint32_t)-1); }
+                }
+            }
+        }
         const auto pre_list = sf6lab::Lab::get().chain_pre_list();
         auto run_pre = [&]() {
             for (const auto& n : pre_list) {
@@ -3540,10 +3568,13 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
             {
                 auto& sm = sf6vr::Smooth::get();
                 sm.install();
+                sm.tick = lab.ticks.load() + 1; // this tick's number (on_tick below counts it)
+                if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2); }
+                if (const int c = lab.cmd_redirty.exchange(-1); c >= 0) { sm.redirty = c; }
                 if (const int c = lab.cmd_smooth.exchange(-1); c >= 0) { sm.enabled = (c != 0); }
                 if (const int c = lab.cmd_fill.exchange(-1); c >= 0) { sm.fill_held = (c != 0); }
                 if (const int c = lab.cmd_smode.exchange(-1); c >= 0) { sm.mode = c; }
-                const bool want = sm.enabled.load() && !lab.lab_override.load() && sm.fight_running() && lab.headset_hz > 60.5f && lab.headset_hz <= 120.5f;
+                const bool want = sm.enabled.load() && !lab.lab_override.load() && sm.fight_running() && lab.headset_hz > 60.5f && lab.headset_hz <= lab.smooth_max_hz.load() + 0.5f;
                 if (want != sm.active.load()) {
                     spdlog::info("[SF6VR] SMOOTH {} ({})", want ? "on: game ticks at the headset rate, fight held to 60 frames a second" : "off: 60 ticks a second plus extra stereo pairs",
                         sm.fight_running() ? "fight running" : "no fight");
