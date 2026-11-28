@@ -278,16 +278,10 @@ void VR::on_camera_get_projection_matrix(REManagedObject* camera, Matrix4x4f* re
         return;
     }
 
-    /*if (camera != sdk::get_primary_camera()) {
-        return original_func(camera, result);
-    }*/
-
-    if (!m_in_render) {
-       // return original_func(camera, result);
-    }
-
-    if (m_in_lightshaft) {
-        //return original_func(camera, result);
+    // SF6VR: only the main camera gets the headset's projection. SF6's menus draw 3D panels through other cameras into textures
+    // (main menu: Cam_RenderTarget, FOV 20); with the headset's wide projection those panels came out tiny and the menu looked black.
+    if (sf6lab::Lab::get().proj_primary_only.load() && camera != sdk::get_primary_camera()) {
+        return;
     }
 
     // Get the projection matrix for the correct eye
@@ -2470,6 +2464,9 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
         if (!sf6lab::Lab::get().gui_should_draw(name)) {
             return false;
         }
+        if (sf6lab::Lab::get().gui_keep_screen(name)) {
+            return true;
+        }
 
         switch (name_hash) {
         // Don't mess with this, causes weird black boxes on the sides of the screen
@@ -3731,6 +3728,42 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 auto& sm = sf6vr::Smooth::get();
                 sm.install();
                 sm.tick = lab.ticks.load() + 1; // this tick's number (on_tick below counts it)
+                if (lab.cam_info.exchange(false)) {
+                    // lab: every camera in the scene, its FOV and whether it is the primary one (black main menu hunt)
+                    auto ctx = sdk::get_thread_context();
+                    auto scene = sdk::get_current_scene();
+                    static auto scene_t = sdk::find_type_definition("via.Scene");
+                    static auto cam_t = sdk::find_type_definition("via.Camera");
+                    static auto comp_t = sdk::find_type_definition("via.Component");
+                    static auto go_t = sdk::find_type_definition("via.GameObject");
+                    if (scene != nullptr && cam_t != nullptr) {
+                        auto arr = scene_t->get_method("findComponents(System.Type)")->call<sdk::SystemArray*>(ctx, scene, cam_t->get_runtime_type());
+                        const auto prim = sdk::get_primary_camera();
+                        for (auto c : *arr) {
+                            if (c == nullptr) continue;
+                            auto go = comp_t->get_method("get_GameObject")->call<::REGameObject*>(ctx, c);
+                            auto ns = go != nullptr ? go_t->get_method("get_Name")->call<::SystemString*>(ctx, go) : nullptr;
+                            const float fov = cam_t->get_method("get_FOV")->call<float>(ctx, c);
+                            const auto pos = sdk::get_transform_position(go->get_transform());
+                            spdlog::info("[SF6LAB] CAM {} fov {:.2f} pos ({:.2f},{:.2f},{:.2f}){}", ns ? utility::re_string::get_string(ns) : "?", fov, pos.x, pos.y, pos.z,
+                                (void*)c == (void*)prim ? " PRIMARY" : "");
+                        }
+                        if (auto root = sdk::renderer::get_root_layer(); root != nullptr) {
+                            for (auto l : root->find_all_scene_layers()) {
+                                if (l == nullptr) continue;
+                                auto cam = l->get_camera();
+                                std::string cn = "none";
+                                if (cam != nullptr) {
+                                    auto go = comp_t->get_method("get_GameObject")->call<::REGameObject*>(ctx, cam);
+                                    auto ns = go != nullptr ? go_t->get_method("get_Name")->call<::SystemString*>(ctx, go) : nullptr;
+                                    cn = ns ? utility::re_string::get_string(ns) : "?";
+                                }
+                                spdlog::info("[SF6LAB] SCENELAYER view {} enabled {} mirror {} camera {}{}", l->get_view_id(), l->is_enabled(),
+                                    l->get_mirror() != nullptr, cn, l->is_fully_rendered() ? " (fully rendered)" : "");
+                            }
+                        }
+                    }
+                }
                 if (const int c = lab.cmd_eyefix.exchange(-1); c >= 0) { sm.eye_fix = c; spdlog::info("[SF6LAB] eyefix {}", c); }
                 if (const int c = lab.cmd_eyelog.exchange(-1); c >= 0) { sm.eye_log = c; }
                 sm.on_tick_start();

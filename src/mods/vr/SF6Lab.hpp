@@ -86,7 +86,9 @@ struct Lab {
     std::atomic<float> smooth_max_hz{120.0f};
     std::atomic<bool> delay_render{true};
     std::atomic<int> layer_upd{0};
-    std::atomic<bool> job_dump{false}; // lab "jobdump": log the EntityRenderer job structs (read only)
+    std::atomic<bool> job_dump{false};
+    std::atomic<bool> cam_info{false};
+    std::atomic<bool> proj_primary_only{true}; // lab "projall 1" = praydog's original (every camera gets the headset projection) // lab "caminfo" // lab "jobdump": log the EntityRenderer job structs (read only)
     std::atomic<bool> layer_all{false};
     std::atomic<int> bisect{0}, bisect_mask{0x1ff}; // lab "bisect <n> [mask]"
     std::atomic<int> g2_log{0};
@@ -253,6 +255,11 @@ struct Lab {
     std::mutex gui_mtx{};
     std::set<std::string> gui_seen{};
     std::set<std::string> gui_hidden{};
+    std::set<std::string> gui_keep{}; // lab "keepgui <name>": leave that GUI on the screen (praydog's overlay path), "keepgui -" clears
+    bool gui_keep_screen(const std::string& name) {
+        std::scoped_lock _{gui_mtx};
+        return gui_keep.count(name) != 0 || gui_keep.count("*") != 0;
+    }
     std::chrono::steady_clock::time_point gui_log_until{};
     bool gui_should_draw(const std::string& name) {
         std::scoped_lock _{gui_mtx};
@@ -377,6 +384,11 @@ struct Lab {
                 sscanf(l.c_str() + 7, "%d %x", &n, &m);
                 bisect = n; bisect_mask = m;
                 spdlog::info("[SF6LAB] cmd bisect {} mask {:x}", n, m);
+            } else if (l.rfind("projall ", 0) == 0) {
+                proj_primary_only = (l.substr(8) != "1");
+                spdlog::info("[SF6LAB] cmd projall: headset projection on {}", proj_primary_only.load() ? "the main camera only" : "every camera");
+            } else if (l == "caminfo") {
+                cam_info = true;
             } else if (l == "jobdump") {
                 job_dump = true;
             } else if (l.rfind("layerupd ", 0) == 0) {
@@ -445,6 +457,11 @@ struct Lab {
                 gui_seen.clear();
                 gui_log_until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
                 spdlog::info("[SF6LAB] cmd guinames: logging GUI objects drawn for 10 s");
+            } else if (l.rfind("keepgui ", 0) == 0) {
+                std::scoped_lock _{gui_mtx};
+                const auto n = l.substr(8);
+                if (n == "-") gui_keep.clear(); else gui_keep.insert(n);
+                spdlog::info("[SF6LAB] cmd keepgui {}", n);
             } else if (l.rfind("hidegui ", 0) == 0) {
                 std::scoped_lock _{gui_mtx};
                 const auto n = l.substr(8);

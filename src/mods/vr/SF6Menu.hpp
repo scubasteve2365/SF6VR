@@ -29,7 +29,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "SF6 VR build 8";
+inline constexpr const char* VERSION = "SF6 VR build 9";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
