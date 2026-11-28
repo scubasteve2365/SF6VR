@@ -74,6 +74,9 @@ struct Lab {
     std::atomic<float> force_max_fps{0.0f};
     // build 1: pacing follows the headset by default; a lab "pace"/"maxfps" command overrides it
     std::atomic<bool> lab_override{false};
+    std::atomic<bool> smooth_mode{false}; // set each tick from SF6Smooth
+    std::atomic<float> fake_hz{0.0f};
+    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
     // Called each tick with the runtime's display period in ns (0 = VR not running).
@@ -89,7 +92,11 @@ struct Lab {
             force_max_fps = 0.0f;
             return;
         }
-        const float hz = std::round(1.0e9f / (float)period_ns);
+        // lab "fakehz <n>": act as if the headset ran at n Hz (RigB's fake headset runs 144; its virtual display has no 72)
+        const float hz = fake_hz.load() > 0.0f ? fake_hz.load() : std::round(1.0e9f / (float)period_ns);
+        if (fake_hz.load() > 0.0f) {
+            headset_hz = hz;
+        }
         if (hz < 30.0f || hz > 250.0f) {
             return;
         }
@@ -116,11 +123,20 @@ struct Lab {
         } else {
             s_lower = 0.0f;
         }
-        if (pace_hz.load() != headset_hz) {
-            spdlog::info("[SF6VR] PACING game logic 60 ticks a second, headset {:.0f} Hz: {:.2f} stereo pairs per tick, game MaxFps {:.0f}",
-                headset_hz, headset_hz / 60.0f, headset_hz);
-            pace_hz = headset_hz;
-            force_max_fps = headset_hz;
+        // Smooth motion (SF6Smooth.hpp): the game ticks at the headset rate, no extra pairs. Otherwise 60 ticks plus extra pairs.
+        // MaxFps above about 120 froze the fight clock (RigB 144 Hz, RE_NOTES 2026-11-28): with extra pairs the game loop runs 60
+        // times a second anyway, so above 120 Hz the game's cap is 90.
+        const float want_pace = smooth_mode.load() ? 0.0f : headset_hz;
+        const float want_max = smooth_mode.load() ? headset_hz : (headset_hz > 120.5f ? 90.0f : headset_hz);
+        if (pace_hz.load() != want_pace || force_max_fps.load() != want_max) {
+            if (want_pace > 0.0f) {
+                spdlog::info("[SF6VR] PACING game logic 60 ticks a second, headset {:.0f} Hz: {:.2f} stereo pairs per tick, game MaxFps {:.0f}",
+                    headset_hz, headset_hz / 60.0f, want_max);
+            } else {
+                spdlog::info("[SF6VR] PACING smooth motion: game ticks at {:.0f} a second (headset rate), no extra pairs, fight held to 60", want_max);
+            }
+            pace_hz = want_pace;
+            force_max_fps = want_max;
         }
     }
     double pace_credit{0.0};
@@ -314,6 +330,15 @@ struct Lab {
                 lab_override = false;
                 headset_hz = 0.0f;
                 spdlog::info("[SF6LAB] cmd auto: pacing follows the headset");
+            } else if (l.rfind("fakehz ", 0) == 0) {
+                fake_hz = std::stof(l.substr(7));
+                spdlog::info("[SF6LAB] cmd fakehz {}", fake_hz.load());
+            } else if (l.rfind("smooth ", 0) == 0) {
+                cmd_smooth = std::stoi(l.substr(7));
+                spdlog::info("[SF6LAB] cmd smooth {}", cmd_smooth.load());
+            } else if (l.rfind("smoothfill ", 0) == 0) {
+                cmd_fill = std::stoi(l.substr(11));
+                spdlog::info("[SF6LAB] cmd smoothfill {}", cmd_fill.load());
             } else if (l.rfind("pace ", 0) == 0) {
                 lab_override = true;
                 pace_hz = std::stof(l.substr(5));

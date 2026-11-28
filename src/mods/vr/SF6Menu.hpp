@@ -26,12 +26,15 @@
 #include <spdlog/spdlog.h>
 #include <utility/Module.hpp>
 
+#include "SF6Smooth.hpp"
+
 namespace sf6vr {
-inline constexpr const char* VERSION = "SF6 VR build 5";
+inline constexpr const char* VERSION = "SF6 VR build 6";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
     int hud_mode{0};                // 0 Fixed, 1 Follows head
+    int smooth_motion{1};           // 1 On: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
     float hud_size{1.0f}, hud_x{0.0f}, hud_y{0.0f}, hud_dist{1.0f}; // 1 m = praydog's 2D UI distance
     float menu_size{1.0f}, menu_x{0.0f}, menu_y{-0.15f}, menu_dist{1.6f};
 
@@ -52,7 +55,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -119,7 +122,8 @@ struct Menu {
     void init() {
         s.load();
         resolution_now = s.resolution_pct;
-        spdlog::info("[SF6VR] MENU settings loaded from {}: resolution {}%, HUD {}", Settings::path().string(), s.resolution_pct, s.hud_mode == 0 ? "Fixed" : "Follows head");
+        Smooth::get().enabled = (s.smooth_motion != 0);
+        spdlog::info("[SF6VR] MENU settings loaded from {}: resolution {}%, HUD {}, smooth motion {}", Settings::path().string(), s.resolution_pct, s.hud_mode == 0 ? "Fixed" : "Follows head", s.smooth_motion ? "on" : "off");
     }
 
     void changed(const char* what) {
@@ -210,6 +214,11 @@ struct Menu {
                     set_open(false, "Snapshot: both eyes in 3 s");
                 },
                 []() { return std::string{"Closes this menu and saves what both eyes see 3 seconds later, so you can show it to the mod's author. Files go to reframework\\data\\snapshots in the game folder."}; }});
+            r.push_back({"Smooth motion", Choice, [this]() { return std::string{s.smooth_motion ? "On" : "Off"}; },
+                [this](int) { s.smooth_motion = 1 - s.smooth_motion; Smooth::get().enabled = (s.smooth_motion != 0); changed("smooth motion"); },
+                [this]() { return std::string{s.smooth_motion ?
+                    "On: in fights the picture updates at your headset's rate and the fighters are drawn in between their 60 animation frames, so motion looks even. The fight itself still runs at its normal 60 frames a second." :
+                    "Off: the fight is drawn 60 times a second and some frames are shown twice at 72 or 90 Hz, which can look like a stutter."}; }});
             r.push_back({"HUD", Choice, [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
                 [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },
                 [this]() { return std::string{s.hud_mode == 0 ? "Fixed: the health bars and timer stay in place in the room, in front of where you recentered." :
