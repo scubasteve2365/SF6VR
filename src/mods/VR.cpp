@@ -2022,37 +2022,8 @@ void VR::disable_bad_effects() {
         }
     }
 
-    // SF6VR build 11 (Steve's issue 2a/5, low-res textures up close): via.render.Renderer has DisableStreamingTexture (false)
-    // and TextureLoadLevelCutBias (4 on RigB with Highest textures). Textures = Full sets them to true and 0 so every texture
-    // loads whole; it takes effect on the next stage load. RigB: 72 pairs a second in a fight with it on; loads hitch longer.
-    // Whether it looks sharper in the headset is Steve's check (no same-view A/B on RigB).
-    if (sdk::GameIdentity::get().is_sf6() && renderer != nullptr) {
-        static auto get_dst = renderer_t->get_method("get_DisableStreamingTexture");
-        static auto set_dst = renderer_t->get_method("set_DisableStreamingTexture");
-        static auto get_cut = renderer_t->get_method("get_TextureLoadLevelCutBias");
-        static auto set_cut = renderer_t->get_method("set_TextureLoadLevelCutBias");
-        static int game_cut = -1;
-        static int logged = -1;
-        if (get_dst != nullptr && set_dst != nullptr && get_cut != nullptr && set_cut != nullptr) {
-            const bool full = sf6vr::Menu::get().s.full_textures == 1;
-            const bool dst = get_dst->call<bool>(context, renderer);
-            const int cut = (int)(get_cut->call<uint32_t>(context, renderer) & 0xff);
-            if (game_cut < 0) {
-                game_cut = cut; // the game's own value, restored for Textures = Game
-            }
-            if (full && (!dst || cut != 0)) {
-                set_dst->call<void*>(context, renderer, true);
-                set_cut->call<void*>(context, renderer, 0);
-            } else if (!full && (dst || cut != game_cut)) {
-                set_dst->call<void*>(context, renderer, false);
-                set_cut->call<void*>(context, renderer, game_cut);
-            }
-            if (logged != (int)full) {
-                logged = (int)full;
-                spdlog::info("[SF6VR] TEXTURES {}: streaming off {} -> {}, mip cut bias {} -> {} (game's {})", full ? "Full" : "Game", dst, full, cut, full ? 0 : game_cut, game_cut);
-            }
-        }
-    }
+    // SF6VR build 11 had a Textures row (Renderer DisableStreamingTexture true, TextureLoadLevelCutBias 0). Steve, build 12:
+    // no visible change in the headset, so build 13 removed it; the game's own streaming runs (RE_NOTES 2026-11-29).
 
     // SF6VR build 10 (Steve's issue 4): SF6 dithers skin, cloth and shadows and relies on TAA to smooth them; with praydog's
     // forced TAA off they showed as a crosshatch grid in the headset. RigB: TAA on removes the grid, both eyes still match

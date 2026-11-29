@@ -8,6 +8,7 @@
 // OpenXR quad layer, fixed in the room where the menu was opened (after Pragmata VR's menu, Steve's own code).
 
 #include <algorithm>
+#include "SF6MenuFont.hpp"
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -29,7 +30,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "SF6 VR build 12";
+inline constexpr const char* VERSION = "build 13";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -58,7 +59,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("full_textures", full_textures); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -209,58 +210,58 @@ struct Menu {
                 [this, &v, step, lo, hi, what](int d) { v = std::clamp(v + step * d, lo, hi); changed(what); },
                 [help]() { return std::string{help}; }});
         };
+        auto choice = [&](const char* label, std::function<std::string()> v, std::function<void(int)> c, std::function<std::string()> h) {
+            r.push_back({label, Choice, v, c, h});
+        };
         if (t == 0) { // GENERAL
             r.push_back({"Recenter", Button, []() { return std::string{"Press A"}; }, [this](int) { recenter("menu"); },
                 []() { return std::string{"Puts the view, the HUD and this menu back in front of you. The headset's own recenter does the same."}; }});
+            value_row("Fighter size", s.world_scale, 0.1f, 0.3f, 4.0f, pct, "fighter size",
+                "How big the fighters and the stage look to you. 100% is life size. Higher makes everything bigger; lower makes a tabletop arena. It changes the distance between your eyes in the game, so it is comfortable at any size.");
+            choice("Smooth motion", [this]() { return std::string{s.smooth_motion == 0 ? "Off" : s.smooth_motion == 2 ? "Blend" : "Predict"}; },
+                [this](int d) { s.smooth_motion = ((s.smooth_motion + (d < 0 ? 2 : 1)) % 3); apply_smooth(); changed("smooth motion"); },
+                [this]() { return std::string{s.smooth_motion == 0 ?
+                    "Off: the fighters move 60 times a second, so at 72 or 90 Hz some of their frames are shown twice, which can look like a stutter." :
+                    s.smooth_motion == 2 ?
+                    "Blend: the fighters are drawn between their last two animation frames at the moment each picture is shown. Perfectly even, but the fighters appear 17 ms late. The fight itself is not delayed." :
+                    "Predict: the fighters are drawn where their motion is heading at the moment each picture is shown. No delay; can overshoot a tiny bit when a move changes direction. The fight itself still runs at its normal 60 frames a second."}; });
+        } else if (t == 1) { // GRAPHICS
             r.push_back({"Resolution", Value, [this]() { return std::to_string(s.resolution_pct) + "%"; },
                 [this](int d) { s.resolution_pct = std::clamp((int)std::lround(s.resolution_pct / 5.0) * 5 + 5 * d, 50, 200); if (apply_resolution) apply_resolution(s.resolution_pct); changed("resolution"); },
                 [this]() { return "Picture sharpness per eye, in percent of the size your headset asks for. Applies on the next launch. Running now: " +
                     std::to_string(resolution_now) + "%. Next launch: " + std::to_string(s.resolution_pct) + "%. Higher costs frame rate."; }});
+            choice("Screen filter", [this]() { return std::string{s.win_filter == 0 ? "Off" : "On"}; },
+                [this](int) { s.win_filter = 1 - s.win_filter; changed("screen filter"); },
+                [this]() { return std::string{s.win_filter == 0 ?
+                    "Off: the game's full-screen paint filter (the gray brush strokes and hex pattern after you win) is never drawn. It is painted on the screen, so in VR it looked glued to your face." :
+                    "On: the game's full-screen paint filter is drawn as on a monitor (the gray brush strokes after you win)."}; });
+        } else if (t == 2) { // HUD
+            choice("HUD", [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
+                [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },
+                [this]() { return std::string{s.hud_mode == 0 ? "Fixed: the health bars and timer stay in place in the room, in front of where you recentered." :
+                    "Follows head: the health bars and timer move with your head."}; });
+            value_row("Size", s.hud_size, 0.05f, 0.3f, 3.0f, pct, "HUD size", "How big the HUD is.");
+            value_row("Left / right", s.hud_x, 0.05f, -2.0f, 2.0f, cm, "HUD horizontal", "Moves the HUD left or right.");
+            value_row("Up / down", s.hud_y, 0.05f, -2.0f, 2.0f, cm, "HUD vertical", "Moves the HUD up or down.");
+            value_row("Distance", s.hud_dist, 0.1f, 0.5f, 10.0f, m2, "HUD distance", "How far away the HUD is.");
+        } else if (t == 3) { // MOD MENU
+            value_row("Size", s.menu_size, 0.05f, 0.5f, 2.0f, pct, "menu size", "How big this menu is. Moving the menu never moves the HUD.");
+            value_row("Left / right", s.menu_x, 0.05f, -2.0f, 2.0f, cm, "menu horizontal", "Moves this menu left or right.");
+            value_row("Up / down", s.menu_y, 0.05f, -2.0f, 2.0f, cm, "menu vertical", "Moves this menu up or down.");
+            value_row("Distance", s.menu_dist, 0.1f, 0.5f, 5.0f, m2, "menu distance", "How far away this menu is.");
+        } else { // DEVELOPER
             r.push_back({"Snapshot", Button, []() { return std::string{"Press A"}; },
                 [this](int) {
                     snapshot_pending = true;
                     snapshot_at = std::chrono::steady_clock::now() + std::chrono::seconds(3);
                     set_open(false, "Snapshot: both eyes in 3 s");
                 },
-                []() { return std::string{"Closes this menu and saves what both eyes see 3 seconds later, so you can show it to the mod's author. Files go to reframework\\data\\snapshots in the game folder."}; }});
-            r.push_back({"Smooth motion", Choice, [this]() { return std::string{s.smooth_motion == 0 ? "Off" : s.smooth_motion == 2 ? "Blend" : "Predict"}; },
-                [this](int d) { s.smooth_motion = ((s.smooth_motion + (d < 0 ? 2 : 1)) % 3); apply_smooth(); changed("smooth motion"); },
-                [this]() { return std::string{s.smooth_motion == 0 ?
-                    "Off: the fighters move 60 times a second, so at 72 or 90 Hz some of their frames are shown twice, which can look like a stutter." :
-                    s.smooth_motion == 2 ?
-                    "Blend: the fighters are drawn between their last two animation frames at the exact moment each picture is shown. Perfectly even, but the fighters appear one fight frame (17 ms) late. The fight itself is not delayed." :
-                    "Predict: the fighters are drawn where their motion is heading at the exact moment each picture is shown. No delay; can overshoot a tiny bit when a move changes direction. The fight itself still runs at its normal 60 frames a second."}; }});
-            value_row("Fighter size", s.world_scale, 0.1f, 0.3f, 4.0f, pct, "fighter size",
-                "How big the fighters and the stage look to you. 100% is life size. Higher makes everything bigger, like standing among giants; lower makes a tabletop arena. It changes the distance between your eyes in the game, so it is comfortable at any size.");
-            r.push_back({"Screen filter", Choice, [this]() { return std::string{s.win_filter == 0 ? "Off" : "On"}; },
-                [this](int) { s.win_filter = 1 - s.win_filter; changed("screen filter"); },
-                [this]() { return std::string{s.win_filter == 0 ?
-                    "Off: the game's full-screen paint filter (the gray brush strokes and hex pattern after you win) is never drawn. It is painted on the screen, so in VR it looked glued to your face." :
-                    "On: the game's full-screen paint filter is drawn as on a monitor (the gray brush strokes after you win)."}; }});
-            r.push_back({"Textures", Choice, [this]() { return std::string{s.full_textures == 1 ? "Full" : "Game"}; },
-                [this](int) { s.full_textures = 1 - s.full_textures; changed("textures"); },
-                [this]() { return std::string{s.full_textures == 1 ?
-                    "Full: every texture loads at full size instead of the game choosing smaller ones for things it thinks are far away. Uses more video memory; loads take a moment longer. Applies to the next stage you load." :
-                    "Game: the game decides how sharp each texture is, as on a monitor. Applies to the next stage you load."}; }});
-            r.push_back({"HUD", Choice, [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
-                [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },
-                [this]() { return std::string{s.hud_mode == 0 ? "Fixed: the health bars and timer stay in place in the room, in front of where you recentered." :
-                    "Follows head: the health bars and timer move with your head."}; }});
-        } else if (t == 1) { // HUD
-            value_row("HUD size", s.hud_size, 0.05f, 0.3f, 3.0f, pct, "HUD size", "How big the HUD panel is.");
-            value_row("HUD left / right", s.hud_x, 0.05f, -2.0f, 2.0f, cm, "HUD horizontal", "Moves the HUD panel left or right.");
-            value_row("HUD up / down", s.hud_y, 0.05f, -2.0f, 2.0f, cm, "HUD vertical", "Moves the HUD panel up or down.");
-            value_row("HUD distance", s.hud_dist, 0.1f, 0.5f, 10.0f, m2, "HUD distance", "How far away the HUD panel is.");
-        } else { // MOD MENU
-            value_row("Menu size", s.menu_size, 0.05f, 0.5f, 2.0f, pct, "menu size", "How big this menu is. Moving the menu never moves the HUD.");
-            value_row("Menu left / right", s.menu_x, 0.05f, -2.0f, 2.0f, cm, "menu horizontal", "Moves this menu left or right.");
-            value_row("Menu up / down", s.menu_y, 0.05f, -2.0f, 2.0f, cm, "menu vertical", "Moves this menu up or down.");
-            value_row("Menu distance", s.menu_dist, 0.1f, 0.5f, 5.0f, m2, "menu distance", "How far away this menu is.");
+                []() { return std::string{"For testing: closes this menu and saves what both eyes see 3 seconds later, so you can show it to the mod's author. Files go to reframework\\data\\snapshots in the game folder."}; }});
         }
         return r;
     }
 
-    static constexpr std::array<const char*, 3> TABS{"GENERAL", "HUD", "MOD MENU"};
+    static constexpr std::array<const char*, 5> TABS{"GENERAL", "GRAPHICS", "HUD", "MOD MENU", "DEVELOPER"};
 
     // ---- input, called once per game tick from the main thread ----
     void poll() {
@@ -379,6 +380,25 @@ struct Menu {
     }
 
     // ---- drawing (ImGui frame) ----
+    // Build 13: styled after SF6's own menus (dark navy panels, neon magenta, slanted selection bars, condensed caps).
+    // Drawn with ImGui's draw list in the embedded Barlow Semi Condensed (OFL); nothing of the game is copied.
+    static ImU32 col(int r, int g, int b, int a = 255) { return IM_COL32(r, g, b, a); }
+
+    // parallelogram: x0..x1 at the bottom edge, slanted right by `slant` at the top
+    static void slanted(ImDrawList* dl, float x0, float y0, float x1, float y1, float slant, ImU32 fill_l, ImU32 fill_r) {
+        const ImVec2 p0{x0 + slant, y0}, p1{x1 + slant, y0}, p2{x1, y1}, p3{x0, y1};
+        dl->PrimReserve(6, 4);
+        const ImVec2 uv = ImGui::GetFontTexUvWhitePixel();
+        const auto idx = (ImDrawIdx)dl->_VtxCurrentIdx;
+        dl->PrimWriteVtx(p0, uv, fill_l); dl->PrimWriteVtx(p1, uv, fill_r); dl->PrimWriteVtx(p2, uv, fill_r); dl->PrimWriteVtx(p3, uv, fill_l);
+        dl->PrimWriteIdx(idx); dl->PrimWriteIdx((ImDrawIdx)(idx + 1)); dl->PrimWriteIdx((ImDrawIdx)(idx + 2));
+        dl->PrimWriteIdx(idx); dl->PrimWriteIdx((ImDrawIdx)(idx + 2)); dl->PrimWriteIdx((ImDrawIdx)(idx + 3));
+    }
+    static void slanted_outline(ImDrawList* dl, float x0, float y0, float x1, float y1, float slant, ImU32 c, float th) {
+        const ImVec2 pts[4]{{x0 + slant, y0}, {x1 + slant, y0}, {x1, y1}, {x0, y1}};
+        dl->AddPolyline(pts, 4, c, ImDrawFlags_Closed, th);
+    }
+
     void draw() {
         if (!open.load()) {
             rect_w = 0;
@@ -386,56 +406,123 @@ struct Menu {
         }
         std::scoped_lock _{mtx};
         const float W = 760.0f, H = 560.0f;
+        ImFont* font = sf6vr_font::g_menu_font;
+        ImFont* bold = sf6vr_font::g_menu_font_bold != nullptr ? sf6vr_font::g_menu_font_bold : font;
         ImGui::SetNextWindowPos(ImVec2{20.0f, 20.0f}, ImGuiCond_Always);
         ImGui::SetNextWindowSize(ImVec2{W, H}, ImGuiCond_Always);
-        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4{0.07f, 0.06f, 0.10f, 0.96f});
-        ImGui::PushStyleColor(ImGuiCol_Border, ImVec4{0.95f, 0.15f, 0.65f, 1.0f});
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 3.0f);
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4{0, 0, 0, 0});
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
         ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 1.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2{0, 0});
         ImGui::Begin("##sf6vr_menu", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
             ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
-        ImGui::SetWindowFontScale(1.6f);
-        ImGui::TextColored(ImVec4{1.0f, 0.85f, 0.1f, 1.0f}, "STREET FIGHTER 6 VR");
-        ImGui::SameLine(W - 230.0f);
-        ImGui::TextDisabled("%s", VERSION);
+        if (font != nullptr) ImGui::PushFont(font);
+        auto* dl = ImGui::GetWindowDrawList();
+        const ImVec2 o = ImGui::GetWindowPos();
+        const float fs = 30.0f; // the embedded font is loaded at 30 px
+
+        // colours (SF6 menu palette)
+        const ImU32 PINK = col(255, 46, 154), PINK_DIM = col(255, 46, 154, 90), PURPLE = col(123, 44, 191), WHITE = col(255, 255, 255);
+        const ImU32 TEXT = col(232, 228, 245), MUTED = col(150, 140, 185), PANEL_T = col(16, 12, 38, 245), PANEL_B = col(6, 5, 18, 245);
+
+        auto text = [&](ImFont* f, float size, float x, float y, ImU32 c, const char* t, float wrap = 0.0f) {
+            dl->AddText(f != nullptr ? f : ImGui::GetFont(), size, ImVec2{o.x + x, o.y + y}, c, t, nullptr, wrap);
+        };
+        auto width = [&](ImFont* f, float size, const char* t) {
+            return (f != nullptr ? f : ImGui::GetFont())->CalcTextSizeA(size, FLT_MAX, 0.0f, t).x;
+        };
+
+        // panel: navy gradient, neon edge, a pink strip along the left
+        dl->AddRectFilledMultiColor(o, ImVec2{o.x + W, o.y + H}, PANEL_T, PANEL_T, PANEL_B, PANEL_B);
+        dl->AddRect(o, ImVec2{o.x + W, o.y + H}, PINK, 0.0f, 0, 2.0f);
+        dl->AddRectFilled(ImVec2{o.x, o.y}, ImVec2{o.x + 6.0f, o.y + H}, PINK);
+
+        // title (neon: soft copies behind, then the text)
+        const char* title = "STREET FIGHTER 6 VR";
+        const float ts = fs * 1.25f;
+        for (int k = 1; k <= 2; ++k) {
+            text(bold, ts, 28.0f - k, 16.0f, col(255, 46, 154, 70), title);
+            text(bold, ts, 28.0f + k, 16.0f, col(255, 46, 154, 70), title);
+        }
+        text(bold, ts, 28.0f, 16.0f, col(255, 170, 215), title);
+        const std::string ver = VERSION;
+        text(font, fs * 0.7f, W - 24.0f - width(font, fs * 0.7f, ver.c_str()), 26.0f, MUTED, ver.c_str());
+        dl->AddLine(ImVec2{o.x + 20.0f, o.y + 60.0f}, ImVec2{o.x + W - 20.0f, o.y + 60.0f}, PINK_DIM, 1.5f);
+
+        float y = 68.0f;
         if (!notice.empty()) {
-            ImGui::PushTextWrapPos(W - 20.0f);
-            ImGui::TextColored(ImVec4{1.0f, 0.3f, 0.3f, 1.0f}, "%s", notice.c_str());
-            ImGui::PopTextWrapPos();
+            text(font, fs * 0.75f, 28.0f, y, col(255, 110, 90), notice.c_str(), W - 56.0f);
+            y += fs * 0.75f * 2.2f;
         }
-        ImGui::Separator();
-        for (int i = 0; i < (int)TABS.size(); ++i) {
-            if (i > 0) ImGui::SameLine(0.0f, 28.0f);
-            if (i == tab) ImGui::TextColored(ImVec4{0.95f, 0.15f, 0.65f, 1.0f}, "[ %s ]", TABS[i]);
-            else ImGui::TextDisabled("  %s  ", TABS[i]);
+
+        // tabs: slanted plates, the current one filled pink to purple
+        {
+            const float tsz = fs * 0.72f, gap = 8.0f, h = 30.0f, slant = 8.0f;
+            float x = 24.0f;
+            for (int i = 0; i < (int)TABS.size(); ++i) {
+                const float tw = width(bold, tsz, TABS[i]) + 26.0f;
+                if (i == tab) {
+                    slanted(dl, o.x + x, o.y + y, o.x + x + tw, o.y + y + h, slant, PINK, PURPLE);
+                    text(bold, tsz, x + 13.0f + slant * 0.5f, y + (h - tsz) * 0.5f, WHITE, TABS[i]);
+                } else {
+                    slanted_outline(dl, o.x + x, o.y + y, o.x + x + tw, o.y + y + h, slant, col(120, 100, 170, 160), 1.0f);
+                    text(bold, tsz, x + 13.0f + slant * 0.5f, y + (h - tsz) * 0.5f, MUTED, TABS[i]);
+                }
+                x += tw + gap;
+            }
+            y += h + 18.0f;
         }
-        ImGui::Separator();
-        ImGui::Spacing();
+
+        // rows: the selected one on a slanted bar with < value >
         auto rows = rows_for(tab);
+        const float rh = 42.0f, rx0 = 24.0f, rx1 = W - 34.0f;
         for (int i = 0; i < (int)rows.size(); ++i) {
             const bool sel = i == row;
             const auto v = rows[i].value();
-            if (sel) ImGui::TextColored(ImVec4{1.0f, 0.85f, 0.1f, 1.0f}, "> %s", rows[i].label);
-            else ImGui::Text("  %s", rows[i].label);
-            ImGui::SameLine(W * 0.55f);
-            if (sel && rows[i].kind != Button) ImGui::TextColored(ImVec4{1.0f, 0.85f, 0.1f, 1.0f}, "<  %s  >", v.c_str());
-            else ImGui::Text("%s", v.c_str());
+            const float ry = y + i * rh;
+            if (sel) {
+                slanted(dl, o.x + rx0, o.y + ry, o.x + rx1, o.y + ry + rh - 6.0f, 10.0f, col(255, 46, 154, 235), col(123, 44, 191, 235));
+                slanted_outline(dl, o.x + rx0, o.y + ry, o.x + rx1, o.y + ry + rh - 6.0f, 10.0f, col(255, 170, 215), 1.5f);
+            } else {
+                dl->AddLine(ImVec2{o.x + rx0 + 8.0f, o.y + ry + rh - 4.0f}, ImVec2{o.x + rx1, o.y + ry + rh - 4.0f}, col(90, 70, 140, 90), 1.0f);
+            }
+            const float ty = ry + (rh - 6.0f - fs) * 0.5f;
+            text(sel ? bold : font, fs, rx0 + 22.0f, ty, sel ? WHITE : TEXT, rows[i].label);
+            const std::string vs = (sel && rows[i].kind != Button) ? ("<   " + v + "   >") : v;
+            text(sel ? bold : font, fs, rx1 - 18.0f - width(sel ? bold : font, fs, vs.c_str()), ty, sel ? WHITE : MUTED, vs.c_str());
         }
-        // explanation area
-        ImGui::SetCursorPosY(H - 170.0f);
-        ImGui::Separator();
-        ImGui::PushTextWrapPos(W - 20.0f);
-        if (!rows.empty()) ImGui::TextWrapped("%s", rows[row].help().c_str());
-        ImGui::PopTextWrapPos();
-        ImGui::SetCursorPosY(H - 44.0f);
-        ImGui::TextDisabled("D-pad: move / change    A: select    B: close    LB / RB: tabs");
-        const auto pos = ImGui::GetWindowPos();
-        const auto size = ImGui::GetWindowSize();
-        rect_x = pos.x; rect_y = pos.y; rect_w = size.x; rect_h = size.y;
+
+        // explanation area: its own darker plate above the footer
+        const float ey = H - 150.0f;
+        dl->AddRectFilled(ImVec2{o.x + 20.0f, o.y + ey}, ImVec2{o.x + W - 20.0f, o.y + H - 46.0f}, col(0, 0, 0, 120));
+        dl->AddLine(ImVec2{o.x + 20.0f, o.y + ey}, ImVec2{o.x + W - 20.0f, o.y + ey}, PINK_DIM, 1.5f);
+        if (!rows.empty()) {
+            text(font, fs * 0.72f, 32.0f, ey + 10.0f, TEXT, rows[row].help().c_str(), W - 64.0f);
+        }
+
+        // footer: buttons as SF6 shows them (letter in a coloured dot, then the action)
+        {
+            float fx = 28.0f;
+            const float fy = H - 36.0f, fz = fs * 0.68f;
+            auto hint = [&](const char* btn, ImU32 bc, const char* what) {
+                const float r = fz * 0.55f;
+                dl->AddCircleFilled(ImVec2{o.x + fx + r, o.y + fy + fz * 0.5f}, r, bc);
+                const float bw = width(bold, fz * 0.8f, btn);
+                text(bold, fz * 0.8f, fx + r - bw * 0.5f, fy + fz * 0.1f, col(20, 15, 35), btn);
+                fx += r * 2.0f + 8.0f;
+                text(font, fz, fx, fy, MUTED, what);
+                fx += width(font, fz, what) + 22.0f;
+            };
+            hint("A", col(110, 200, 90), "Select");
+            hint("B", col(230, 70, 70), "Close");
+            text(font, fz, fx, fy, MUTED, "D-pad  Move / change      LB RB  Tabs");
+        }
+
+        rect_x = o.x; rect_y = o.y; rect_w = W; rect_h = H;
+        if (font != nullptr) ImGui::PopFont();
         ImGui::End();
         ImGui::PopStyleVar(3);
-        ImGui::PopStyleColor(2);
+        ImGui::PopStyleColor(1);
     }
 };
 
