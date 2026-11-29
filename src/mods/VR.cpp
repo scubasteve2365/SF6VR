@@ -72,6 +72,51 @@
 // SF6VR build 11: last time a result screen GUI drew; win screen filter state
 static std::chrono::steady_clock::time_point g_sf6_result_seen{};
 static bool g_sf6_win_filter_off{false};
+
+// SF6VR build 14: Fight camera = Steady. A "rope with slack" on the game camera: the view stays put while the fight camera
+// pans or zooms a little and only follows the part of a move beyond the slack; camera cuts (big jumps) are taken at once.
+// The game's own camera is never changed (restore still uses the real pose); only the pose the headset view and HUD use.
+static Vector4f g_sf6_steady_pos{};
+static glm::quat g_sf6_steady_rot{1.0f, 0.0f, 0.0f, 0.0f};
+static bool g_sf6_steady_init{false};
+static constexpr float SF6_STEADY_SLACK_M = 0.5f, SF6_STEADY_SLACK_DEG = 8.0f, SF6_STEADY_CUT_M = 2.0f, SF6_STEADY_CUT_DEG = 35.0f;
+
+static bool sf6_steady_on() {
+    return sdk::GameIdentity::get().is_sf6() && sf6vr::Menu::get().s.fight_camera == 1;
+}
+
+static void sf6_steady_update(const Vector4f& pos, const glm::quat& rot) {
+    if (!sf6_steady_on()) {
+        g_sf6_steady_init = false;
+        return;
+    }
+    if (!g_sf6_steady_init) {
+        g_sf6_steady_pos = pos;
+        g_sf6_steady_rot = rot;
+        g_sf6_steady_init = true;
+        return;
+    }
+    Vector3f delta = Vector3f{pos} - Vector3f{g_sf6_steady_pos};
+    const float d = glm::length(delta);
+    const float ang = glm::degrees(glm::angle(glm::normalize(glm::inverse(g_sf6_steady_rot) * rot)));
+    static uint32_t cuts = 0;
+    if (d > SF6_STEADY_CUT_M || ang > SF6_STEADY_CUT_DEG) {
+        g_sf6_steady_pos = pos;
+        g_sf6_steady_rot = rot;
+        if ((++cuts % 50) == 1) {
+            spdlog::info("[SF6VR] STEADY camera cut taken ({:.2f} m, {:.1f} deg), {} so far", d, ang, cuts);
+        }
+        return;
+    }
+    if (d > SF6_STEADY_SLACK_M) {
+        const Vector3f follow = delta * (1.0f - SF6_STEADY_SLACK_M / d);
+        g_sf6_steady_pos = Vector4f{Vector3f{g_sf6_steady_pos} + follow, 1.0f};
+    }
+    if (ang > SF6_STEADY_SLACK_DEG) {
+        g_sf6_steady_rot = glm::normalize(glm::slerp(g_sf6_steady_rot, rot, 1.0f - SF6_STEADY_SLACK_DEG / ang));
+    }
+    g_sf6_steady_pos.w = 1.0f;
+}
 // SF6VR build 12: Fighter size, as the factor for the eye offsets and head movement (1 / size; 1 outside SF6)
 static float sf6_world_scale_factor() {
     if (!sdk::GameIdentity::get().is_sf6()) {
@@ -1636,6 +1681,7 @@ void VR::update_camera_origin() {
         m_original_camera_rotation = sdk::get_joint_rotation(camera_joint);
         m_original_camera_matrix = Matrix4x4f{m_original_camera_rotation};
         m_original_camera_matrix[3] = m_original_camera_position;
+        sf6_steady_update(m_original_camera_position, m_original_camera_rotation); // SF6VR build 14
     }
 
     apply_hmd_transform(camera_joint);
@@ -1671,6 +1717,10 @@ void VR::apply_hmd_transform(glm::quat& rotation, Vector4f& position) {
 void VR::apply_hmd_transform(::REJoint* camera_joint) {
     auto rotation = m_original_camera_rotation;
     auto position = m_original_camera_position;
+    if (sf6_steady_on() && g_sf6_steady_init) { // SF6VR build 14: Fight camera = Steady
+        rotation = g_sf6_steady_rot;
+        position = g_sf6_steady_pos;
+    }
 
     apply_hmd_transform(rotation, position);
 
@@ -2778,7 +2828,12 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
 
                         auto camera_transform = camera_object->get_transform();
 
-                        const auto& camera_matrix = m_original_camera_matrix;
+                        Matrix4x4f sf6_steady_matrix{};
+                        if (sf6_steady_on() && g_sf6_steady_init) { // SF6VR build 14: the HUD stays with the steady view
+                            sf6_steady_matrix = Matrix4x4f{g_sf6_steady_rot};
+                            sf6_steady_matrix[3] = g_sf6_steady_pos;
+                        }
+                        const auto& camera_matrix = (sf6_steady_on() && g_sf6_steady_init) ? sf6_steady_matrix : m_original_camera_matrix;
                         const auto& camera_position = camera_matrix[3];
 
                         glm::quat wanted_rotation{};

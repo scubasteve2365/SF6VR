@@ -30,7 +30,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "build 13";
+inline constexpr const char* VERSION = "build 14";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -38,6 +38,7 @@ struct Settings {
     int smooth_motion{1};
     int win_filter{0};
     int full_textures{1};
+    int fight_camera{0};            // 0 Follow (the game camera as is), 1 Steady (build 14: ignores small pans and zooms)
     float world_scale{1.0f};        // Fighter size (build 12): 2.0 = fighters look twice as big (eye distance and head motion halved)           // 1 Full: texture streaming off and no mip cut (build 11), 0 Game: the game's own streaming              // 0 Off, 1 On: the game's gray brush filter on the result screen after a win (build 11)           // 0 Off, 1 Predict, 2 Blend: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
     float hud_size{1.0f}, hud_x{0.0f}, hud_y{0.0f}, hud_dist{1.0f}; // 1 m = praydog's 2D UI distance
     float menu_size{1.0f}, menu_x{0.0f}, menu_y{-0.15f}, menu_dist{1.6f};
@@ -59,7 +60,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -68,7 +69,7 @@ struct Settings {
         std::error_code ec{};
         std::filesystem::create_directories(path().parent_path(), ec);
         std::ofstream out{path(), std::ios::trunc};
-        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter
+        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera
             << "\nhud_size=" << hud_size << "\nhud_x=" << hud_x << "\nhud_y=" << hud_y << "\nhud_dist=" << hud_dist
             << "\nmenu_size=" << menu_size << "\nmenu_x=" << menu_x << "\nmenu_y=" << menu_y << "\nmenu_dist=" << menu_dist << "\n";
     }
@@ -218,6 +219,11 @@ struct Menu {
                 []() { return std::string{"Puts the view, the HUD and this menu back in front of you. The headset's own recenter does the same."}; }});
             value_row("Fighter size", s.world_scale, 0.1f, 0.3f, 4.0f, pct, "fighter size",
                 "How big the fighters and the stage look to you. 100% is life size. Higher makes everything bigger; lower makes a tabletop arena. It changes the distance between your eyes in the game, so it is comfortable at any size.");
+            choice("Fight camera", [this]() { return std::string{s.fight_camera == 1 ? "Steady" : "Follow"}; },
+                [this](int) { s.fight_camera = 1 - s.fight_camera; changed("fight camera"); },
+                [this]() { return std::string{s.fight_camera == 1 ?
+                    "Steady: your view stays put while the fight camera pans or zooms a little, and only follows bigger moves. Camera cuts still happen at once." :
+                    "Follow: your view moves with the game's fight camera, as on a monitor."}; });
             choice("Smooth motion", [this]() { return std::string{s.smooth_motion == 0 ? "Off" : s.smooth_motion == 2 ? "Blend" : "Predict"}; },
                 [this](int d) { s.smooth_motion = ((s.smooth_motion + (d < 0 ? 2 : 1)) % 3); apply_smooth(); changed("smooth motion"); },
                 [this]() { return std::string{s.smooth_motion == 0 ?
