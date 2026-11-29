@@ -1,0 +1,101 @@
+# SF6VR hand-off (RigB)
+
+## Where things stand (2026-11-28, about 02:30 UTC)
+
+- **Build 9 on RigA** (2026-11-28 evening, sha e05c87e5..., branch build6 ea7026b7): eye sync fix + main menu fix (projection on the main camera only). Waiting on Steve. Earlier builds below.
+  `build6` commit 5be1dc2e (build 5 + fade overlay fix + smooth motion + 120/144 Hz cap). Waiting on Steve's headset report.
+- Smooth motion (Steve's option 2, `src\modsr\SF6Smooth.hpp`, menu row "Smooth motion", On by default): in fights the game ticks at the
+  headset rate (61 to 120 Hz), `app.BattleFlow.Update` skipped by a real-time 60/s credit (1 tick in 6 at 72, 1 in 3 at 90), held ticks pose
+  the fighters (`esf###v##` objects: joints + root) half a frame on after UpdateMotion. RigB with lab `fakehz 72`: 72.0 ticks, 60.0 fight
+  updates, 12.0 held, 24 poses/s, 0.011 ms each, fight timer real time. Smoothness itself only judgeable in the headset.
+- Not covered by smooth motion yet: projectiles (`Shot_*` objects), fighters' prop objects (`esf###v##_00` etc.), effects; above 120 Hz the
+  build 1 pacing is used with the game capped at 90 (fights start; RigB GPU gives 36 ticks at 144 with full eye size, so slow there).
+- RigB lab recipe (RE_NOTES 2026-11-28): null driver 144 (default); for a 72 Hz test use lab `fakehz 72` (or `pace 72` + `maxfps 72` for
+  build 1 pacing). Null driver 72 on the 144 Hz virtual display gives 48 frames a second. Lab probe `tools\sf6_probe.lua`: hookcount,
+  hcreport, hold, mtrace, interp.
+- Next: read Steve's report (`riga_logs`, `riga_fpsvr`, SMOOTH lines); if fighters look smooth, consider projectiles/props; HUD on its own
+  room-fixed panel (HUD tilt) still open.
+
+## Build 9 headset issues (Steve, RigA, 2026-11-29)
+
+Steve: build 9 "works pretty well". 5 snapshots, RigA log 2026-11-29 from 10:18 local (log header commit 22c713ce).
+Pictures (left eye) in `C:\VRLab\evidence\SF6VR\2026-11-29\` (RigB), `riga_..._snap_<id>_left.jpg`; right eyes still on RigA.
+Steve's flat-monitor reference for issue 2: `steve_flat_reference_hud.png` there (HUD gauges level and full width).
+None investigated yet.
+
+| # | Snapshot | Issue (Steve's words, shortened) | Status |
+|---|---|---|---|
+| 1 | snap_1795965810 (result screen) | Pink-purple hexagonal mesh filter over the screen after a fight. Fine flat, but in VR it is glued to the headset. Wants it disabled. | open |
+| 2a | snap_1795965896 | Sign behind the hairy-chested fighter is very low texture, obvious in VR. | open |
+| 2b | snap_1795965896 | Thin pink sliver near the fighter's foot and the "0": should be a gauge (bottom gauges). | open |
+| 2c | snap_1795965896 | Top gauges canted/tilted, should be level (see flat reference). May be what breaks the bottom gauges (2b). Same as the open "HUD tilt" item above. | open |
+| 3 | snap_1795965934 (in-game graphics menu) | Highlighted row (Ambient Occlusion) cut off on the left; where it cuts depends on head position. | open |
+| 4 | snap_1795966020 (fight) | Grid / crosshatch shadow pattern on skin and the shirtless fighter's pants. Common in REFramework VR mods, solved in some Resident Evil mods (Steve does not remember how). Not a deal breaker. | open |
+| 5 | snap_1795966281 | Menu clipped like 3. Low-res texture on the blue car in the background (same family as 2a: wants low texture issues gone). | open |
+
+## Earlier (2026-11-26, about 03:00 UTC)
+
+- **Build 1 handed to RigA**: `dinput8.dll` sha256 `88fbec8204c7bba9008ff299d9654cdcbc9f0bf168f6b6ddbd9b0a4ad704d992`, mod repo
+  github.com/scubasteve2365/SF6VR branch `build1` commit b0c3a2a0, plus praydog's `openxr_loader.dll` (nightly 01451 VR.zip,
+  sha256 c0c3af37...). Steve decided on 2026-11-25 (thread): Insert = mod menu (REFramework's own menu moved to F2), the mod always takes
+  the offline path, 60-tick pacing everywhere, praydog's base with our own eye-size fix. Some of his headsets run at 90 Hz.
+- What build 1 does (each verified on RigB 2026-11-26, notes in RE_NOTES.md): eye size = headset's (game set to windowed and
+  NormalWindowResolution at startup); tick pacing (72 and 90 Hz: pairs = headset rate, 60.0 game ticks, 60.00 fight frames); render sync;
+  online block (no CAPCOM ID dialog, 0 TCP); mod menu on a quad (Panel) or in the eyes on Virtual Desktop (Steady, tested by lab switch only);
+  HUD Fixed / Follows head with placement (moves praydog's game HUD plane); effects off at VR start; SPEED, PERF, GAMESET, PICTURE,
+  ONLINE, EYESIZE, MENU, RECENTER log lines; automatic recenter 3 s after focus.
+- Not in build 1 yet / not verified: GPU time per frame in the PERF line (only CPU-side pair timing), the Steady menu on a real Virtual
+  Desktop, the menu's look in a real headset (RigB can't show quads), DualSense, keyboard keys reaching the game in VR (lab tool only),
+  the Multi Menu "Log in?" path with the block, World Tour.
+- RigB lab state: game config at about Medium (backup `evidence\SF6VR6-11-25\config.ini.before_medium`), REFramework resolution
+  0.817 (Steve's Pimax eye 3432x2984 on the fake headset), probe `reframeworkutorun\sf6_probe.lua` present (lab only, never handed off).
+
+## Lessons learned check (LESSONS_LEARNED.md v1.5, before build 1 hand-off)
+| Entry | SF6VR build 1 |
+|---|---|
+| HDR on: black menus | praydog's code turns HDR off every frame in VR; eye copy is 8-bit (format 28 seen). Not tested with HDR on |
+| 32-bit -51 / -32 add-on | Not applicable (64-bit). The -32 retry without add-ons is not in build 1 (Phase 2) |
+| VR fails silently | Not in build 1 (Phase 2 item); the log shows the OpenXR error |
+| Head moved from recenter point | Nothing in the mod uses the head offset except the menu anchor (placed on open) |
+| Panels shear on Virtual Desktop | Auto picks Steady (eye images) on VDXR, quad elsewhere |
+| DualSense menu combo | Not in build 1 (Phase 2) |
+| Game speed changes with refresh rate | Pacing: 60 ticks at 72 and 90 Hz verified; SPEED line logs it |
+| Headset slower than reported | Cap follows the highest steady rate; not tested with throttling |
+| Game turns VSync/cap back on | VSync stays off (praydog every frame); MaxFps set to the headset rate every tick |
+
+## Phase 1 table (brief section 5, finished on RigB)
+
+| Phase 1 item | Status | Evidence or reason |
+|---|---|---|
+| Native stereo solved | Applies, proven on praydog's base | Both eyes from one game tick in every pair (0 mismatched pairs, script check: vertical 0 px, parallax right sign). Eye size is wrong (next row) |
+| Render exactly the eye size | Applies, **broken in mainline on SF6** | Eyes come out 1920x1080 (window size) instead of 3432x2984; resize retry floods the log. Build 1 must fix it |
+| DLSS in both eyes | Does not apply | No upscaler in the game (menu and folder) |
+| VSync off, frame limits off, mod's own cap at the headset rate | Applies, changed for SF6 | VSync is off in the game. The game's frame limit can't be fully lifted: MaxFps 600 freezes the fight clock in VR. The mod sets MaxFps to the headset rate and paces itself |
+| Game speed holds at 72 Hz | Applies, **feasible** | Tick pacing + MaxFps 72: 72 stereo pairs, 60.0 ticks, 60.00 fight frames a second. Time scale ruled out |
+| Six VR-unfriendly effects off | Applies | AO, SSR, motion blur, bloom have options (bloom in quality levels, `BloomEnable` in config.ini). No chromatic aberration or film grain option seen. REFramework already forces motion blur, lens distortion, lens flares, volumetrics, TAA off |
+| RigB starting settings | Applies | About Medium; no DLSS |
+| Panel layer by runtime (Auto only) | Applies | From Pragmata |
+| Logging, render size check, non-blocking submit, CPU hygiene | Applies | No Lua per frame (the probe is lab only) |
+| Menu open/close | Applies, **needs Steve** | Hold both sticks 0.5 s plus a key; key choice below |
+| Recenter, explanation area, resolution, HUD Fixed/Follows head and placement, menu placement | Applies | Own OpenXR quad menu from Pragmata. SF6's HUD is drawn into the 3D view today: capture to one panel |
+| Xbox pad plus keyboard key | Applies | Note: keys don't reach the game while REFramework's VR runs in the lab; pad does |
+| Offline only, online blocked by the mod | Applies, **needs Steve** (how strict) | Every launch offers "Don't use CAPCOM ID and play offline"; offline mode had no TCP connections |
+
+## Decisions for Steve (asked 2026-11-25)
+
+1. Menu key. Recommendation: Insert opens the mod menu; REFramework's own menu moves off Insert (it is invisible in the headset and
+   took every key when it opened in the lab). SF6's keyboard bindings still to be checked for Insert before build 1.
+2. Online block. Recommendation: the mod always picks "Don't use CAPCOM ID and play offline" at start, hides "Agree and play online",
+   blocks the online tiles and the network calls behind them, and logs each block. Firewall rule as backup is Steve's hands.
+3. Tick pacing everywhere. Recommendation: the game logic runs at 60 ticks a second in VR everywhere (fights, menus, World Tour), the
+   headset gets 72 pairs (5 ticks fill 6 headset frames). Menus would run at 60 instead of the game's 120 menu setting.
+4. Base. Recommendation: stay on praydog's mainline (it works on SF6, unlike Pragmata's black world), port only the Phase 1 pieces from
+   Pragmata, and fix the eye size in our fork.
+
+## Lessons learned check (LESSONS_LEARNED.md v1.5)
+Not done yet; due before the first hand-off.
+
+## What Steve should test next
+Nothing yet: build 1 comes after his decisions.
+
+- Steve 2026-11-28: 144 Hz does not need testing for SF6. Test rates: 72 and 90 Hz.
