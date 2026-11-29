@@ -29,14 +29,15 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "SF6 VR build 11";
+inline constexpr const char* VERSION = "SF6 VR build 12";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
     int hud_mode{0};                // 0 Fixed, 1 Follows head
     int smooth_motion{1};
     int win_filter{0};
-    int full_textures{1};           // 1 Full: texture streaming off and no mip cut (build 11), 0 Game: the game's own streaming              // 0 Off, 1 On: the game's gray brush filter on the result screen after a win (build 11)           // 0 Off, 1 Predict, 2 Blend: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
+    int full_textures{1};
+    float world_scale{1.0f};        // Fighter size (build 12): 2.0 = fighters look twice as big (eye distance and head motion halved)           // 1 Full: texture streaming off and no mip cut (build 11), 0 Game: the game's own streaming              // 0 Off, 1 On: the game's gray brush filter on the result screen after a win (build 11)           // 0 Off, 1 Predict, 2 Blend: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
     float hud_size{1.0f}, hud_x{0.0f}, hud_y{0.0f}, hud_dist{1.0f}; // 1 m = praydog's 2D UI distance
     float menu_size{1.0f}, menu_x{0.0f}, menu_y{-0.15f}, menu_dist{1.6f};
 
@@ -57,7 +58,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("full_textures", full_textures);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("full_textures", full_textures); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -229,6 +230,8 @@ struct Menu {
                     s.smooth_motion == 2 ?
                     "Blend: the fighters are drawn between their last two animation frames at the exact moment each picture is shown. Perfectly even, but the fighters appear one fight frame (17 ms) late. The fight itself is not delayed." :
                     "Predict: the fighters are drawn where their motion is heading at the exact moment each picture is shown. No delay; can overshoot a tiny bit when a move changes direction. The fight itself still runs at its normal 60 frames a second."}; }});
+            value_row("Fighter size", s.world_scale, 0.1f, 0.3f, 4.0f, pct, "fighter size",
+                "How big the fighters and the stage look to you. 100% is life size. Higher makes everything bigger, like standing among giants; lower makes a tabletop arena. It changes the distance between your eyes in the game, so it is comfortable at any size.");
             r.push_back({"Screen filter", Choice, [this]() { return std::string{s.win_filter == 0 ? "Off" : "On"}; },
                 [this](int) { s.win_filter = 1 - s.win_filter; changed("screen filter"); },
                 [this]() { return std::string{s.win_filter == 0 ?

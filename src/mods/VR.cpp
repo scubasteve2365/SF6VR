@@ -72,6 +72,19 @@
 // SF6VR build 11: last time a result screen GUI drew; win screen filter state
 static std::chrono::steady_clock::time_point g_sf6_result_seen{};
 static bool g_sf6_win_filter_off{false};
+// SF6VR build 12: Fighter size, as the factor for the eye offsets and head movement (1 / size; 1 outside SF6)
+static float sf6_world_scale_factor() {
+    if (!sdk::GameIdentity::get().is_sf6()) {
+        return 1.0f;
+    }
+    const auto size = std::clamp(sf6vr::Menu::get().s.world_scale, 0.3f, 4.0f);
+    static float logged = -1.0f;
+    if (size != logged) {
+        logged = size;
+        spdlog::info("[SF6VR] FIGHTERSIZE {:.0f}% (eye offsets and head movement x{:.3f})", size * 100.0f, 1.0f / size);
+    }
+    return 1.0f / size;
+}
 
 #include "vr/SF6Smooth.hpp"
 #include "utility/Registry.hpp"
@@ -1647,6 +1660,7 @@ void VR::apply_hmd_transform(glm::quat& rotation, Vector4f& position) {
 
     auto current_relative_pos = rotation_offset * (get_position(0) - m_standing_origin) /*+ current_relative_eye_pos*/;
     current_relative_pos.w = 0.0f;
+    current_relative_pos *= sf6_world_scale_factor(); // SF6VR build 12: Fighter size
 
     auto current_head_pos = camera_rotation * current_relative_pos;
 
@@ -2351,11 +2365,12 @@ Matrix4x4f VR::get_current_eye_transform(bool flip) {
 
     auto mod_count = flip ? m_right_eye_interval : m_left_eye_interval;
 
-    if (m_frame_count % 2 == mod_count) {
-        return get_runtime()->eyes[vr::Eye_Left];
-    }
-
-    return get_runtime()->eyes[vr::Eye_Right];
+    // SF6VR build 12 (Fighter size): the eye offsets are scaled by 1 / size, so at 200% the game sees eyes half as far apart
+    // and the world looks twice as big; head movement is scaled the same way in apply_hmd_transform.
+    auto eye = (m_frame_count % 2 == mod_count) ? get_runtime()->eyes[vr::Eye_Left] : get_runtime()->eyes[vr::Eye_Right];
+    const auto k = sf6_world_scale_factor();
+    eye[3] = Vector4f{Vector3f{eye[3]} * k, 1.0f};
+    return eye;
 }
 
 Matrix4x4f VR::get_current_projection_matrix(bool flip) {
