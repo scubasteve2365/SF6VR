@@ -63,6 +63,7 @@
 #include <utility/String.hpp>
 
 #include "Hooks.hpp"
+#include <glm/gtx/euler_angles.hpp>
 #include "vr/SF6Lab.hpp" // SF6VR feasibility lab
 #include "../SF6Startup.hpp"
 #include "vr/SF6Online.hpp"
@@ -1970,7 +1971,16 @@ void VR::disable_bad_effects() {
         spdlog::info("[VR] Max FPS set to {}", 600.0f);
     }
 
-    if (m_force_aa_settings->value() && get_antialiasing_method != nullptr && set_antialiasing_method != nullptr) {
+    // SF6VR build 10 (Steve's issue 4): SF6 dithers skin, cloth and shadows and relies on TAA to smooth them; with praydog's
+    // forced TAA off they showed as a crosshatch grid in the headset. RigB: TAA on removes the grid, both eyes still match
+    // (stereo check dy 0), 72 pairs a second. So SF6 forces TAA on instead (the game's own setting is ignored while VR runs).
+    if (sdk::GameIdentity::get().is_sf6() && get_antialiasing_method != nullptr && set_antialiasing_method != nullptr) {
+        const auto antialiasing = get_antialiasing_method->call<via::render::RenderConfig::AntiAliasingType>(context, render_config);
+        if (antialiasing != via::render::RenderConfig::AntiAliasingType::TAA && antialiasing != via::render::RenderConfig::AntiAliasingType::FXAA_TAA) {
+            set_antialiasing_method->call<void*>(context, render_config, via::render::RenderConfig::AntiAliasingType::TAA);
+            spdlog::info("[SF6VR] TAA forced on (was {})", (int)antialiasing);
+        }
+    } else if (m_force_aa_settings->value() && get_antialiasing_method != nullptr && set_antialiasing_method != nullptr) {
         const auto antialiasing = get_antialiasing_method->call<via::render::RenderConfig::AntiAliasingType>(context, render_config);
 
         // Disable TAA
@@ -2780,6 +2790,8 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
                             right_world_adjust = hs.hud_x;
                             sf6_up_adjust = hs.hud_y;
                             sf6_follow_head = hs.hud_mode == 1;
+                            right_world_adjust += sf6lab::Lab::get().hud_dx.load();
+                            sf6_up_adjust += sf6lab::Lab::get().hud_dy.load();
                         }
 
                         if (ui_distance < 0.0f) {
@@ -2837,7 +2849,18 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
                         // Scales the GUI so it's not massive.
                         if (!wants_face_glue) {
                             const auto scale = 1.0f / ui_scale;
-                            gui_matrix = glm::scale(gui_matrix, Vector3f{ scale, scale, scale });
+                            // SF6VR: SF6's HUD parts are tilted in 3D (health bars 50/37 degrees) for the flat GUI's own
+                            // perspective; squashing the plane's depth draws them as on the monitor instead of steeply canted.
+                            const auto zscale = sdk::GameIdentity::get().is_sf6() ? sf6lab::Lab::get().gui_zscale.load() : 1.0f;
+                            gui_matrix = glm::scale(gui_matrix, Vector3f{ scale, scale, scale * zscale });
+                        }
+                        if (sf6lab::Lab::get().gui_mat_log.load() > 0) {
+                            sf6lab::Lab::get().gui_mat_log--;
+                            regenny::via::Size ss{};
+                            sdk::call_object_func<void*>(view, "get_ScreenSize", &ss, context, view);
+                            spdlog::info("[SF6LAB] GUIMAT {} frame {} pos {:.3f} {:.3f} {:.3f} fwd {:.3f} {:.3f} {:.3f} cam {:.3f} {:.3f} {:.3f} screen {}x{} scale {:.5f}",
+                                name, m_frame_count, gui_matrix[3].x, gui_matrix[3].y, gui_matrix[3].z, gui_matrix[2].x, gui_matrix[2].y, gui_matrix[2].z,
+                                camera_position.x, camera_position.y, camera_position.z, ss.w, ss.h, glm::length(Vector3f{gui_matrix[0]}));
                         }
 
                         static auto gui_driver_typedef = sdk::find_type_definition(game_namespace("GUIDriver"));
@@ -4603,6 +4626,12 @@ Matrix4x4f VR::get_rotation(uint32_t index) const {
 
         // HMD rotation
         if (index == 0 && !m_openxr->stage_views.empty()) {
+            const auto lab_yaw = sf6lab::Lab::get().head_yaw.load();
+            const auto lab_pitch = sf6lab::Lab::get().head_pitch.load();
+            if (lab_yaw != 0.0f || lab_pitch != 0.0f) { // SF6VR lab: fake head turn
+                return Matrix4x4f{*(glm::quat*)&m_openxr->view_space_location.pose.orientation} *
+                    glm::eulerAngleYX(glm::radians(lab_yaw), glm::radians(lab_pitch));
+            }
             return Matrix4x4f{*(glm::quat*)&m_openxr->view_space_location.pose.orientation};
             //return Matrix4x4f{*(glm::quat*)&m_openxr->stage_views[0].pose.orientation};
         } else if (index > 0) {

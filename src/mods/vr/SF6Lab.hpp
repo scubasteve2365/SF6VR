@@ -88,6 +88,10 @@ struct Lab {
     std::atomic<int> layer_upd{0};
     std::atomic<bool> job_dump{false};
     std::atomic<bool> cam_info{false};
+    std::atomic<float> hud_dx{0.0f}, hud_dy{0.0f}; // lab "hudoff <x> <y>": extra HUD/menu plane offset in m (view the plane off-axis on RigB)
+    std::atomic<float> head_yaw{0.0f}, head_pitch{0.0f}; // lab "headyaw <deg> [pitch]": fake head turn on RigB (null driver headset does not move)
+    std::atomic<int> gui_mat_log{0}; // lab "guimat <n>": log the next n world GUI plane placements
+    std::atomic<float> gui_zscale{0.001f}; // lab "hudz <f>": depth scale of world GUI planes; build 10 default 0.001 (Steve's issue 2: SF6 HUD parts are tilted 50/37 degrees in 3D for the flat GUI's own perspective; flattened they draw level as on the monitor). "hudz 1" = build 9
     std::atomic<bool> proj_primary_only{true}; // lab "projall 1" = praydog's original (every camera gets the headset projection) // lab "caminfo" // lab "jobdump": log the EntityRenderer job structs (read only)
     std::atomic<bool> layer_all{false};
     std::atomic<int> bisect{0}, bisect_mask{0x1ff}; // lab "bisect <n> [mask]"
@@ -384,6 +388,22 @@ struct Lab {
                 sscanf(l.c_str() + 7, "%d %x", &n, &m);
                 bisect = n; bisect_mask = m;
                 spdlog::info("[SF6LAB] cmd bisect {} mask {:x}", n, m);
+            } else if (l.rfind("hudoff ", 0) == 0) {
+                float x = 0, y = 0;
+                sscanf(l.c_str() + 7, "%f %f", &x, &y);
+                hud_dx = x; hud_dy = y;
+                spdlog::info("[SF6LAB] cmd hudoff {:.2f} {:.2f}", x, y);
+            } else if (l.rfind("headyaw ", 0) == 0) {
+                float y = 0, pch = 0;
+                sscanf(l.c_str() + 8, "%f %f", &y, &pch);
+                head_yaw = y; head_pitch = pch;
+                spdlog::info("[SF6LAB] cmd headyaw {:.1f} pitch {:.1f}", y, pch);
+            } else if (l.rfind("guimat ", 0) == 0) {
+                gui_mat_log = atoi(l.c_str() + 7);
+                spdlog::info("[SF6LAB] cmd guimat {}", gui_mat_log.load());
+            } else if (l.rfind("hudz ", 0) == 0) {
+                gui_zscale = (float)atof(l.c_str() + 5);
+                spdlog::info("[SF6LAB] cmd hudz {:.3f}", gui_zscale.load());
             } else if (l.rfind("projall ", 0) == 0) {
                 proj_primary_only = (l.substr(8) != "1");
                 spdlog::info("[SF6LAB] cmd projall: headset projection on {}", proj_primary_only.load() ? "the main camera only" : "every camera");
