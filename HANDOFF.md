@@ -3,7 +3,8 @@
 ## Where things stand (2026-11-29, about 21:00 UTC)
 
 - **Performance gate passed** (Steve, 2026-11-29, after build 10). Later phases (SF6_LATER.md) are open, one feature per build.
-- **Build 11 on RigA** (dinput8 sha256 fb88ad07..., branch build6): build 10 + menu rows "Screen filter" (default Off: the main
+- **Build 12 on RigA** (2026-11-29 evening): build 11 + "Fighter size" slider (GENERAL tab, 30-400 %). RE_NOTES 2026-11-29 evening.
+- Build 11 (dinput8 sha256 fb88ad07..., branch build6): build 10 + menu rows "Screen filter" (default Off: the main
   camera's CustomFilterBeforeTransparent held off, which was the gray win-screen filter) and "Textures" (default Full: texture
   streaming off, mip cut bias 0). RE_NOTES 2026-11-29 afternoon.
 - Next: Steve's check of build 11 (win screen colours, textures up close); then build 12 = world scale slider (Steve asked).
