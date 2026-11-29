@@ -2080,7 +2080,12 @@ void VR::disable_bad_effects() {
     // (stereo check dy 0), 72 pairs a second. So SF6 forces TAA on instead (the game's own setting is ignored while VR runs).
     if (sdk::GameIdentity::get().is_sf6() && get_antialiasing_method != nullptr && set_antialiasing_method != nullptr) {
         const auto antialiasing = get_antialiasing_method->call<via::render::RenderConfig::AntiAliasingType>(context, render_config);
-        if (antialiasing != via::render::RenderConfig::AntiAliasingType::TAA && antialiasing != via::render::RenderConfig::AntiAliasingType::FXAA_TAA) {
+        if (!sf6lab::Lab::get().taa_on.load()) {
+            if (antialiasing != via::render::RenderConfig::AntiAliasingType::NONE) {
+                set_antialiasing_method->call<void*>(context, render_config, via::render::RenderConfig::AntiAliasingType::NONE);
+                spdlog::info("[SF6LAB] TAA forced off (lab)");
+            }
+        } else if (antialiasing != via::render::RenderConfig::AntiAliasingType::TAA && antialiasing != via::render::RenderConfig::AntiAliasingType::FXAA_TAA) {
             set_antialiasing_method->call<void*>(context, render_config, via::render::RenderConfig::AntiAliasingType::TAA);
             spdlog::info("[SF6VR] TAA forced on (was {})", (int)antialiasing);
         }
@@ -3904,6 +3909,8 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 }
                 if (const int c = lab.cmd_eyefix.exchange(-1); c >= 0) { sm.eye_fix = c; spdlog::info("[SF6LAB] eyefix {}", c); }
                 if (const int c = lab.cmd_eyelog.exchange(-1); c >= 0) { sm.eye_log = c; }
+                if (const int c = lab.cmd_meshdiff.exchange(-1); c >= 0) { sm.mesh_diff = c; }
+                if (const int c = lab.cmd_syncx.exchange(-1); c >= 0) { sm.sync_extra = c; }
                 sm.on_tick_start();
                 if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2 || c == 4 || c == 5); sm.alt_mod3 = (c == 3 || c == 4); sm.alt_ramp = (c == 5); }
                 if (const int c = lab.cmd_redirty.exchange(-1); c >= 0) { sm.redirty = c; }

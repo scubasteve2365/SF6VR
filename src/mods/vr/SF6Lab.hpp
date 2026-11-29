@@ -91,6 +91,7 @@ struct Lab {
     std::atomic<float> hud_dx{0.0f}, hud_dy{0.0f}; // lab "hudoff <x> <y>": extra HUD/menu plane offset in m (view the plane off-axis on RigB)
     std::atomic<float> head_yaw{0.0f}, head_pitch{0.0f}; // lab "headyaw <deg> [pitch]": fake head turn on RigB (null driver headset does not move)
     std::atomic<int> gui_mat_log{0}; // lab "guimat <n>": log the next n world GUI plane placements
+    std::atomic<bool> taa_on{true}; // lab "taa 0|1": SF6 forces TAA on (build 10); 0 forces it off for A/B tests
     std::atomic<float> gui_zscale{0.001f}; // lab "hudz <f>": depth scale of world GUI planes; build 10 default 0.001 (Steve's issue 2: SF6 HUD parts are tilted 50/37 degrees in 3D for the flat GUI's own perspective; flattened they draw level as on the monitor). "hudz 1" = build 9
     std::atomic<bool> proj_primary_only{true}; // lab "projall 1" = praydog's original (every camera gets the headset projection) // lab "caminfo" // lab "jobdump": log the EntityRenderer job structs (read only)
     std::atomic<bool> layer_all{false};
@@ -106,7 +107,7 @@ struct Lab {
         for (auto& x : chain_skip) { if (x == n) return true; }
         return false;
     }
-    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}, cmd_eyefix{-1}, cmd_eyelog{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
+    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}, cmd_eyefix{-1}, cmd_eyelog{-1}, cmd_meshdiff{-1}, cmd_syncx{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
     // Called each tick with the runtime's display period in ns (0 = VR not running).
@@ -401,6 +402,9 @@ struct Lab {
             } else if (l.rfind("guimat ", 0) == 0) {
                 gui_mat_log = atoi(l.c_str() + 7);
                 spdlog::info("[SF6LAB] cmd guimat {}", gui_mat_log.load());
+            } else if (l.rfind("taa ", 0) == 0) {
+                taa_on = (l.substr(4) != "0");
+                spdlog::info("[SF6LAB] cmd taa {}", taa_on.load() ? "on" : "off");
             } else if (l.rfind("hudz ", 0) == 0) {
                 gui_zscale = (float)atof(l.c_str() + 5);
                 spdlog::info("[SF6LAB] cmd hudz {:.3f}", gui_zscale.load());
@@ -427,6 +431,12 @@ struct Lab {
                 spdlog::info("[SF6LAB] cmd rfdec {}", rf_dec.load());
             } else if (l.rfind("eyefix ", 0) == 0) {
                 cmd_eyefix = std::stoi(l.substr(7));
+            } else if (l.rfind("syncx ", 0) == 0) {
+                cmd_syncx = std::stoi(l.substr(6));
+                spdlog::info("[SF6LAB] cmd syncx {}", cmd_syncx.load());
+            } else if (l.rfind("meshdiff ", 0) == 0) {
+                cmd_meshdiff = std::stoi(l.substr(9));
+                spdlog::info("[SF6LAB] cmd meshdiff {}", cmd_meshdiff.load());
             } else if (l.rfind("eyelog ", 0) == 0) {
                 cmd_eyelog = std::stoi(l.substr(7));
             } else if (l.rfind("redirty ", 0) == 0) {

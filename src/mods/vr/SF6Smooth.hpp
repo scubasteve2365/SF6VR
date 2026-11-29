@@ -11,6 +11,7 @@
 // Outside fights, and above 120 Hz, the build 1 pacing (60 ticks, extra stereo pairs) is used.
 // Lab findings: RE_NOTES.md "2026-11-28". Lab commands (sf6vr_cmd.txt): "smooth 0/1", "smoothextra 0/1" (half-frame posing).
 
+#include <map>
 #include <atomic>
 #include <chrono>
 #include <regex>
@@ -329,9 +330,17 @@ struct Smooth {
     // right eye's pass. "eyelog N": log the fields for N passes.
     std::atomic<int> eye_fix{5}; // 5 = build 8 eye sync (default), 0 = off; 1-4 lab variants
     std::atomic<int> eye_log{0};
-    struct MeshPar { uintptr_t mesh{}; uint32_t saved{}; uint32_t saved18{}; uint32_t left2bc{}, left2c0{}; };
+    struct MeshPar { uintptr_t mesh{}; uint32_t saved{}; uint32_t saved18{}; uint32_t left2bc{}, left2c0{}; uint32_t left130{}, left150{}; };
+    std::atomic<int> sync_extra{0}; // lab "syncx <mask>" (build 15): 1 = also sync mesh+0x130, 2 = mesh+0x150 (MESHDIFF found both change per pass)
     std::vector<MeshPar> meshes{};
     std::chrono::steady_clock::time_point last_mesh_find{};
+    // Lab "meshdiff N" (build 15, leaf flicker): for N ticks, copy the first 0x600 bytes of every kept mesh after the tick's first
+    // BeginRendering and compare them after the second (before the eye sync writes back); log which offsets differ, and in how
+    // many meshes. Read only. Finds per-pass fields other than +0x2bc/+0x2c0.
+    std::atomic<int> mesh_diff{0};
+    std::vector<std::array<uint8_t, 0x600>> diff_copy{};
+    std::map<uint32_t, uint32_t> diff_hist{};
+    uint32_t diff_meshes{0}, diff_ticks{0};
 
     void find_meshes() {
         last_mesh_find = std::chrono::steady_clock::now();
@@ -391,19 +400,55 @@ struct Smooth {
     uint64_t find_n{0};
     double sync_us_sum{0.0};
     uint64_t sync_n{0}, sync_writes{0};
+    void mesh_diff_pass(bool first) {
+        if (mesh_diff.load() <= 0) return;
+        if (first) {
+            diff_copy.resize(meshes.size());
+            for (size_t i = 0; i < meshes.size(); ++i) memcpy(diff_copy[i].data(), (void*)meshes[i].mesh, 0x600);
+            return;
+        }
+        if (diff_copy.size() != meshes.size()) return;
+        for (size_t i = 0; i < meshes.size(); ++i) {
+            const auto* now = (const uint8_t*)meshes[i].mesh;
+            bool any = false;
+            for (uint32_t o = 0; o < 0x600; o += 4) {
+                if (memcmp(now + o, diff_copy[i].data() + o, 4) != 0) { ++diff_hist[o]; any = true; }
+            }
+            if (any) ++diff_meshes;
+        }
+        ++diff_ticks;
+        diff_copy.clear();
+        if (--mesh_diff == 0) {
+            std::vector<std::pair<uint32_t, uint32_t>> v(diff_hist.begin(), diff_hist.end());
+            std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.second > b.second; });
+            std::string out{};
+            for (size_t i = 0; i < v.size() && i < 40; ++i) out += fmt::format(" +{:x}:{}", v[i].first, v[i].second);
+            spdlog::info("[SF6LAB] MESHDIFF {} ticks, {} meshes, {} mesh-passes changed between the first and second BeginRendering:{}",
+                diff_ticks, meshes.size(), diff_meshes, out);
+            diff_hist.clear(); diff_meshes = 0; diff_ticks = 0;
+        }
+    }
+
     void on_begin_rendering_post() {
+        mesh_diff_pass(first_br);
         if (eye_fix.load() != 5) return;
         const auto t0 = std::chrono::steady_clock::now();
         if (first_br) {
             first_br = false;
+            const int x = sync_extra.load();
             for (auto& mp : meshes) {
                 mp.left2bc = *(uint32_t*)(mp.mesh + 0x2bc);
                 mp.left2c0 = *(uint32_t*)(mp.mesh + 0x2c0);
+                if (x & 1) mp.left130 = *(uint32_t*)(mp.mesh + 0x130);
+                if (x & 2) mp.left150 = *(uint32_t*)(mp.mesh + 0x150);
             }
         } else {
+            const int x = sync_extra.load();
             for (auto& mp : meshes) {
                 *(uint32_t*)(mp.mesh + 0x2bc) = mp.left2bc;
                 *(uint32_t*)(mp.mesh + 0x2c0) = mp.left2c0;
+                if (x & 1) *(uint32_t*)(mp.mesh + 0x130) = mp.left130;
+                if (x & 2) *(uint32_t*)(mp.mesh + 0x150) = mp.left150;
             }
             ++sync_writes;
         }
