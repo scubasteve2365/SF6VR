@@ -68,6 +68,11 @@
 #include "../SF6Startup.hpp"
 #include "vr/SF6Online.hpp"
 #include "vr/SF6Menu.hpp"
+
+// SF6VR build 11: last time a result screen GUI drew; win screen filter state
+static std::chrono::steady_clock::time_point g_sf6_result_seen{};
+static bool g_sf6_win_filter_off{false};
+
 #include "vr/SF6Smooth.hpp"
 #include "utility/Registry.hpp"
 #include "utility/ScopeGuard.hpp"
@@ -1971,6 +1976,70 @@ void VR::disable_bad_effects() {
         spdlog::info("[VR] Max FPS set to {}", 600.0f);
     }
 
+    // SF6VR build 11 (Steve's issue 1): after a win the game turns the stage gray with brush strokes and a hex screen on the
+    // winner through the main camera's via.render.CustomFilterBeforeTransparent. It is a screen-space filter, so in the headset
+    // it looked glued to the face. RigB: disabling that component on the result screen brings the colours back (yc_sheet.jpg).
+    // The component is also on during fights, so it is only switched off while a result screen GUI draws, and put back after.
+    if (sdk::GameIdentity::get().is_sf6()) {
+        static auto filter_t = sdk::find_type_definition("via.render.CustomFilterBeforeTransparent");
+        // The result GUIs (ResultMenu_1P, ResultTitle) also draw, hidden, during fights, so they cannot tell the result screen
+        // apart (RigB: WINFILTER held off in a fresh fight). The filter is screen space wherever the game uses it, so Off holds
+        // it off everywhere.
+        const bool result_up = std::chrono::steady_clock::now() - g_sf6_result_seen < std::chrono::milliseconds(500);
+        const bool want_off = sf6vr::Menu::get().s.win_filter == 0;
+        // The game turns the filter on after the result GUIs appear, so it is held off on every frame of the result screen.
+        if ((want_off || g_sf6_win_filter_off) && filter_t != nullptr) {
+            auto cam = sdk::get_primary_camera();
+            auto go = cam != nullptr ? cam->get_game_object() : nullptr;
+            auto comp = (go != nullptr && go->get_transform() != nullptr) ? go->get_transform()->find(filter_t->get_type()) : nullptr;
+            if (comp != nullptr) {
+                const bool enabled = sdk::call_object_func<bool>(comp, "get_Enabled", context, comp);
+                if (want_off && enabled) {
+                    sdk::call_object_func<void*>(comp, "set_Enabled", context, comp, false);
+                }
+                if (!want_off) {
+                    sdk::call_object_func<void*>(comp, "set_Enabled", context, comp, true);
+                }
+                if (want_off != g_sf6_win_filter_off) {
+                    spdlog::info("[SF6VR] WINFILTER {} (result screen {}, menu {})", want_off ? "held off" : "back on", result_up, sf6vr::Menu::get().s.win_filter == 0 ? "Off" : "On");
+                }
+            }
+            g_sf6_win_filter_off = want_off;
+        }
+    }
+
+    // SF6VR build 11 (Steve's issue 2a/5, low-res textures up close): via.render.Renderer has DisableStreamingTexture (false)
+    // and TextureLoadLevelCutBias (4 on RigB with Highest textures). Textures = Full sets them to true and 0 so every texture
+    // loads whole; it takes effect on the next stage load. RigB: 72 pairs a second in a fight with it on; loads hitch longer.
+    // Whether it looks sharper in the headset is Steve's check (no same-view A/B on RigB).
+    if (sdk::GameIdentity::get().is_sf6() && renderer != nullptr) {
+        static auto get_dst = renderer_t->get_method("get_DisableStreamingTexture");
+        static auto set_dst = renderer_t->get_method("set_DisableStreamingTexture");
+        static auto get_cut = renderer_t->get_method("get_TextureLoadLevelCutBias");
+        static auto set_cut = renderer_t->get_method("set_TextureLoadLevelCutBias");
+        static int game_cut = -1;
+        static int logged = -1;
+        if (get_dst != nullptr && set_dst != nullptr && get_cut != nullptr && set_cut != nullptr) {
+            const bool full = sf6vr::Menu::get().s.full_textures == 1;
+            const bool dst = get_dst->call<bool>(context, renderer);
+            const int cut = (int)(get_cut->call<uint32_t>(context, renderer) & 0xff);
+            if (game_cut < 0) {
+                game_cut = cut; // the game's own value, restored for Textures = Game
+            }
+            if (full && (!dst || cut != 0)) {
+                set_dst->call<void*>(context, renderer, true);
+                set_cut->call<void*>(context, renderer, 0);
+            } else if (!full && (dst || cut != game_cut)) {
+                set_dst->call<void*>(context, renderer, false);
+                set_cut->call<void*>(context, renderer, game_cut);
+            }
+            if (logged != (int)full) {
+                logged = (int)full;
+                spdlog::info("[SF6VR] TEXTURES {}: streaming off {} -> {}, mip cut bias {} -> {} (game's {})", full ? "Full" : "Game", dst, full, cut, full ? 0 : game_cut, game_cut);
+            }
+        }
+    }
+
     // SF6VR build 10 (Steve's issue 4): SF6 dithers skin, cloth and shadows and relies on TAA to smooth them; with praydog's
     // forced TAA off they showed as a crosshatch grid in the headset. RigB: TAA on removes the grid, both eyes still match
     // (stereo check dy 0), 72 pairs a second. So SF6 forces TAA on instead (the game's own setting is ignored while VR runs).
@@ -2469,6 +2538,11 @@ bool VR::on_pre_gui_draw_element(REComponent* gui_element, void* primitive_conte
 
         const auto name = game_object->get_name();
         const auto name_hash = utility::hash(name);
+
+        // SF6VR build 11: the result screen is up while these GUIs draw (win screen filter switch, disable_bad_effects)
+        if (name_hash == "ResultMenu_1P"_fnv || name_hash == "ResultTitle"_fnv) {
+            g_sf6_result_seen = std::chrono::steady_clock::now();
+        }
 
         // SF6VR lab: GUI names and skipping (black panel hunt)
         if (!sf6lab::Lab::get().gui_should_draw(name)) {

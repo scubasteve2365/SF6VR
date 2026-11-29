@@ -1,6 +1,14 @@
 # SF6VR hand-off (RigB)
 
-## Where things stand (2026-11-29, about 17:15 UTC)
+## Where things stand (2026-11-29, about 21:00 UTC)
+
+- **Performance gate passed** (Steve, 2026-11-29, after build 10). Later phases (SF6_LATER.md) are open, one feature per build.
+- **Build 11 on RigA** (dinput8 sha256 fb88ad07..., branch build6): build 10 + menu rows "Screen filter" (default Off: the main
+  camera's CustomFilterBeforeTransparent held off, which was the gray win-screen filter) and "Textures" (default Full: texture
+  streaming off, mip cut bias 0). RE_NOTES 2026-11-29 afternoon.
+- Next: Steve's check of build 11 (win screen colours, textures up close); then build 12 = world scale slider (Steve asked).
+
+## Before that (build 10)
 
 - **Build 10 on RigA** (2026-11-29, dinput8 sha256 c34bb742..., branch build6 f03a30ac): build 9 + HUD depth flattened (gauges level,
   bottom gauges visible) + TAA forced on in SF6 (crosshatch gone). RE_NOTES 2026-11-29. Lab switches kept: hudz, hudoff, headyaw, guimat.
@@ -31,13 +39,13 @@ Build 10 tries 1, 2b, 2c and 4. See RE_NOTES 2026-11-29.
 
 | # | Snapshot | Issue (Steve's words, shortened) | Status |
 |---|---|---|---|
-| 1 | snap_1795965810 (result screen) | Pink-purple hexagonal mesh filter over the screen after a fight. Fine flat, but in VR it is glued to the headset. Wants it disabled. | not reproduced on RigB; may be the same dither as 4, so build 10 TAA may fix it: check in headset |
-| 2a | snap_1795965896 | Sign behind the hairy-chested fighter is very low texture, obvious in VR. | open: texture settings already full on RigA; no cheap fix yet |
-| 2b | snap_1795965896 | Thin pink sliver near the fighter's foot and the "0": should be a gauge (bottom gauges). | build 10: fixed on RigB (HUD depth flattened) |
-| 2c | snap_1795965896 | Top gauges canted/tilted, should be level (see flat reference). May be what breaks the bottom gauges (2b). Same as the open "HUD tilt" item above. | build 10: fixed on RigB (HUD depth flattened) |
-| 3 | snap_1795965934 (in-game graphics menu) | Highlighted row (Ambient Occlusion) cut off on the left; where it cuts depends on head position. | open: reproduced with a fake head turn, cause not found |
-| 4 | snap_1795966020 (fight) | Grid / crosshatch shadow pattern on skin and the shirtless fighter's pants. Common in REFramework VR mods, solved in some Resident Evil mods (Steve does not remember how). Not a deal breaker. | build 10: fixed on RigB (TAA forced on) |
-| 5 | snap_1795966281 | Menu clipped like 3. Low-res texture on the blue car in the background (same family as 2a: wants low texture issues gone). | open (same as 3 and 2a) |
+| 1 | snap_1795965810 (result screen) | Pink-purple hexagonal mesh filter over the screen after a fight. Fine flat, but in VR it is glued to the headset. Wants it disabled. | build 11: fixed on RigB (Screen filter Off holds the game camera's CustomFilterBeforeTransparent off) |
+| 2a | snap_1795965896 | Sign behind the hairy-chested fighter is very low texture, obvious in VR. | build 11: Textures Full (streaming off, cut bias 0); sharpness for Steve to judge |
+| 2b | snap_1795965896 | Thin pink sliver near the fighter's foot and the "0": should be a gauge (bottom gauges). | fixed (Steve, build 10) |
+| 2c | snap_1795965896 | Top gauges canted/tilted, should be level (see flat reference). May be what breaks the bottom gauges (2b). Same as the open "HUD tilt" item above. | fixed (Steve, build 10) |
+| 3 | snap_1795965934 (in-game graphics menu) | Highlighted row (Ambient Occlusion) cut off on the left; where it cuts depends on head position. | fixed (Steve, build 10) |
+| 4 | snap_1795966020 (fight) | Grid / crosshatch shadow pattern on skin and the shirtless fighter's pants. Common in REFramework VR mods, solved in some Resident Evil mods (Steve does not remember how). Not a deal breaker. | fixed (Steve, build 10) |
+| 5 | snap_1795966281 | Menu clipped like 3. Low-res texture on the blue car in the background (same family as 2a: wants low texture issues gone). | menu fixed (Steve, build 10); car texture: see 2a |
 
 ## Earlier (2026-11-26, about 03:00 UTC)
 
