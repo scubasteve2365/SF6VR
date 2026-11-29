@@ -3,7 +3,33 @@
 ## Where things stand (2026-11-29, about 21:00 UTC)
 
 - **Performance gate passed** (Steve, 2026-11-29, after build 10). Later phases (SF6_LATER.md) are open, one feature per build.
-- **Build 12 on RigA** (2026-11-29 evening): build 11 + "Fighter size" slider (GENERAL tab, 30-400 %). RE_NOTES 2026-11-29 evening.
+- **Build 13 on RigA** (2026-11-29 night, dinput8 sha256 97512854..., branch build6): styled mod menu (SF6 palette, slanted tab
+  and row plates, Barlow Semi Condensed OFL from PragmataVR, log MENUFONT), tabs General / Graphics / HUD / Mod Menu / Developer,
+  Snapshot moved to Developer, Textures row and its code removed (Steve: no visible change). RigB Training: stereo dy 0, 72.0 pairs/s.
+- Build 12: build 11 + "Fighter size" slider (30-400 %). Steve: works. Build 11 Screen filter: Steve: fixed.
+
+### Phase 2 table (Steve's calls, 2026-11-29)
+
+| # | Item | Status |
+|---|---|---|
+| 13 | Styled menu, tabs, debug rows out | build 13 on RigA, waiting on Steve |
+| 14 | Steady fight camera option (ignore small pans) | Steve: yes. Next build |
+| 15 | Foliage flicker between eyes (pink cherry leaves, Genbu Temple-style stage, Steve snapshot snap_1795978990) | Steve: yes |
+| 16 | Navigation click sounds, volume to Off | planned |
+| 17 | Screen shake off by default | planned |
+| 18 | Game speed at 90 and 120 Hz | planned (measure) |
+| 19 | VR DID NOT START message | planned, needed before public |
+| 20 | Picture row | planned |
+| 21 | Cutscenes on a flat panel | planned |
+| 22 | Load VR baseline / best performance buttons | last |
+| - | HUD split | Steve: not needed, keep the HUD as is |
+| - | Arcade stick menu chord | Steve: not needed |
+| - | DualSense | Steve: skip |
+| - | Texture sharpness | parked: streaming off changed nothing; props are authored low-res; no HD pack on Nexus |
+
+- fpsVR orange CPU (Steve, build 12, 16:52-17:06): fpsVR CPU avg 16.2 ms, GPU 10.1 ms, 0 dropped of 63,321, 3.4 % reprojected;
+  the mod log the same session: 72 pairs/s, late pairs 0 in most 5 s windows. RE Engine overlaps the game thread with the render
+  thread, so SteamVR's begin-to-submit time spans more than one frame while frames still arrive on time. Not a missed-frame problem.
 - Build 11 (dinput8 sha256 fb88ad07..., branch build6): build 10 + menu rows "Screen filter" (default Off: the main
   camera's CustomFilterBeforeTransparent held off, which was the gray win-screen filter) and "Textures" (default Full: texture
   streaming off, mip cut bias 0). RE_NOTES 2026-11-29 afternoon.
