@@ -43,6 +43,7 @@ struct Settings {
     int smooth_motion{1};
     int win_filter{0};
     int full_textures{1};
+    int screen_shake{0};            // build 16: 0 Off (the game's Screen Shake option held off), 1 On
     int letterbox{0};               // build 15: 0 Off (the intro's black bars removed), 1 On
     int click_volume{1};            // build 15: menu click sounds 0 Off, 1 Low, 2 Medium, 3 High
     int fight_camera{0};            // 0 Follow (the game camera as is), 1 Steady (build 14: ignores small pans and zooms)
@@ -67,7 +68,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); i("screen_shake", screen_shake); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -76,7 +77,7 @@ struct Settings {
         std::error_code ec{};
         std::filesystem::create_directories(path().parent_path(), ec);
         std::ofstream out{path(), std::ios::trunc};
-        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
+        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nscreen_shake=" << screen_shake << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
             << "\nhud_size=" << hud_size << "\nhud_x=" << hud_x << "\nhud_y=" << hud_y << "\nhud_dist=" << hud_dist
             << "\nmenu_size=" << menu_size << "\nmenu_x=" << menu_x << "\nmenu_y=" << menu_y << "\nmenu_dist=" << menu_dist << "\n";
     }
@@ -292,6 +293,11 @@ struct Menu {
                 [this]() { return std::string{s.win_filter == 0 ?
                     "Off: the game's full-screen paint filter (the gray brush strokes and hex pattern after you win) is never drawn. It is painted on the screen, so in VR it looked glued to your face." :
                     "On: the game's full-screen paint filter is drawn as on a monitor (the gray brush strokes after you win)."}; });
+            choice("Screen shake", [this]() { return std::string{s.screen_shake == 0 ? "Off" : "On"}; },
+                [this](int) { s.screen_shake = 1 - s.screen_shake; changed("screen shake"); },
+                [this]() { return std::string{s.screen_shake == 0 ?
+                    "Off: big hits do not shake the view. This sets the game's own Screen Shake option to Off." :
+                    "On: big hits shake the view, as on a monitor. This sets the game's own Screen Shake option to On."}; });
             choice("Letterbox", [this]() { return std::string{s.letterbox == 0 ? "Off" : "On"}; },
                 [this](int) { s.letterbox = 1 - s.letterbox; changed("letterbox"); },
                 [this]() { return std::string{s.letterbox == 0 ?

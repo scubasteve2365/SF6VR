@@ -2093,6 +2093,32 @@ void VR::disable_bad_effects() {
         }
     }
 
+    // SF6VR build 16 (standards "Camera shake off"): SF6's own Screen Shake option is app.OptionManager.ValueDataList entry
+    // TypeId 490 (app.Option.ValueType.DisplayVibration); Value 0 = On (RigB's menu showed On with 0), 1 = Off. Screen shake =
+    // Off holds it at 1, checked once a second. The game's option is changed only while the mod runs it this way (log SHAKE).
+    if (sdk::GameIdentity::get().is_sf6()) {
+        static auto s_next = std::chrono::steady_clock::now();
+        if (std::chrono::steady_clock::now() >= s_next) {
+            s_next = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            const int want = sf6vr::Menu::get().s.screen_shake == 0 ? 1 : 0;
+            auto om = sdk::get_managed_singleton<::REManagedObject>("app.OptionManager");
+            auto lst = om != nullptr ? *sdk::get_object_field<::REManagedObject*>(om, "ValueDataList") : nullptr;
+            if (lst != nullptr) {
+                const int n = sdk::call_object_func<int>(lst, "get_Count", context, lst);
+                for (int i = 0; i < n; ++i) {
+                    auto d = sdk::call_object_func<::REManagedObject*>(lst, "get_Item", context, lst, i);
+                    if (d == nullptr || *sdk::get_object_field<int32_t>(d, "TypeId") != 490) continue;
+                    auto v = sdk::get_object_field<int32_t>(d, "Value");
+                    if (v != nullptr && *v != want) {
+                        spdlog::info("[SF6VR] SHAKE the game's Screen Shake option {} -> {} ({})", *v, want, want == 1 ? "Off" : "On");
+                        *v = want;
+                    }
+                    break;
+                }
+            }
+        }
+    }
+
     // SF6VR build 11 had a Textures row (Renderer DisableStreamingTexture true, TextureLoadLevelCutBias 0). Steve, build 12:
     // no visible change in the headset, so build 13 removed it; the game's own streaming runs (RE_NOTES 2026-11-29).
 
@@ -3888,7 +3914,7 @@ void VR::on_frame() {
         s_logged = true;
         spdlog::error("[SF6VR] VR DID NOT START: {} (the notice is shown on the monitor)", err);
     }
-    ImGui::SetNextWindowPos(ImVec2{30.0f, 30.0f}, ImGuiCond_Always);
+    ImGui::SetNextWindowPos(ImVec2{40.0f, 160.0f}, ImGuiCond_Always); // below REFramework's own small window
     ImGui::SetNextWindowSize(ImVec2{760.0f, 0.0f}, ImGuiCond_Always);
     ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4{0.06f, 0.05f, 0.14f, 0.95f});
     ImGui::PushStyleColor(ImGuiCol_Border, ImVec4{1.0f, 0.18f, 0.6f, 1.0f});

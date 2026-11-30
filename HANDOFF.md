@@ -17,9 +17,9 @@
 | 15b | Letterbox bars in the walk-in intro (Steve) | build 15 on RigA (Letterbox row, default Off) |
 | 15 | Foliage flicker between eyes (Genbu Temple cherry leaves, Steve snapshot snap_1795978990) | not fixed: per-eye dither noise on leaf edges (RE_NOTES 2026-11-29 late); several switches ruled out |
 | 16 | Navigation click sounds, volume to Off | build 15 on RigA (Click volume, default Low) |
-| 17 | Screen shake off by default | planned |
-| 18 | Game speed at 90 and 120 Hz | planned (measure) |
-| 19 | VR DID NOT START message | planned, needed before public |
+| 17 | Screen shake off by default | build 16 on RigA (Screen shake row, sets the game's own option) |
+| 18 | Game speed at 90 and 120 Hz | RigB: 72: 60.0; 90: 59.0-59.7; 120: 58.4-59.3 (GPU-bound on RigB) |
+| 19 | VR DID NOT START message | build 16 on RigA (seen working on RigB) |
 | 20 | Picture row | planned |
 | 21 | Cutscenes on a flat panel | planned |
 | 22 | Load VR baseline / best performance buttons | last |
