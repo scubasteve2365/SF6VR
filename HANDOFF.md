@@ -14,8 +14,9 @@
 |---|---|---|
 | 13 | Styled menu, tabs, debug rows out | build 13 (in build 14 on RigA), waiting on Steve |
 | 14 | Steady fight camera option (ignore small pans) | build 14 on RigA (RigB: 0 px vs 6-22 px on small steps) |
+| 15b | Letterbox bars in the walk-in intro (Steve) | build 15 on RigA (Letterbox row, default Off) |
 | 15 | Foliage flicker between eyes (Genbu Temple cherry leaves, Steve snapshot snap_1795978990) | not fixed: per-eye dither noise on leaf edges (RE_NOTES 2026-11-29 late); several switches ruled out |
-| 16 | Navigation click sounds, volume to Off | planned |
+| 16 | Navigation click sounds, volume to Off | build 15 on RigA (Click volume, default Low) |
 | 17 | Screen shake off by default | planned |
 | 18 | Game speed at 90 and 120 Hz | planned (measure) |
 | 19 | VR DID NOT START message | planned, needed before public |

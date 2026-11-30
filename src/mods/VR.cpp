@@ -2072,6 +2072,26 @@ void VR::disable_bad_effects() {
         }
     }
 
+    // SF6VR build 15 (Steve: black bars top and bottom while the fighters walk in before a fight). The bars are the main
+    // camera's via.render.LDRPostProcess ImagePlane (an image drawn over the whole screen; RigB: Enabled true in the intro,
+    // false in fights; switching it off in the intro removed the bars and kept the colours). Letterbox Off holds it off.
+    if (sdk::GameIdentity::get().is_sf6() && sf6vr::Menu::get().s.letterbox == 0) {
+        static auto ldr_t = sdk::find_type_definition("via.render.LDRPostProcess");
+        auto cam = sdk::get_primary_camera();
+        auto go = cam != nullptr ? cam->get_game_object() : nullptr;
+        auto ldr = (ldr_t != nullptr && go != nullptr && go->get_transform() != nullptr) ? go->get_transform()->find(ldr_t->get_type()) : nullptr;
+        if (ldr != nullptr) {
+            auto plane = sdk::call_object_func<::REManagedObject*>(ldr, "get_ImagePlane", context, ldr);
+            if (plane != nullptr && sdk::call_object_func<bool>(plane, "get_Enabled", context, plane)) {
+                sdk::call_object_func<void*>(plane, "set_Enabled", context, plane, false);
+                static uint32_t n = 0;
+                if ((n++ % 200) == 0) {
+                    spdlog::info("[SF6VR] LETTERBOX image plane held off ({} times so far)", n);
+                }
+            }
+        }
+    }
+
     // SF6VR build 11 had a Textures row (Renderer DisableStreamingTexture true, TextureLoadLevelCutBias 0). Steve, build 12:
     // no visible change in the headset, so build 13 removed it; the game's own streaming runs (RE_NOTES 2026-11-29).
 

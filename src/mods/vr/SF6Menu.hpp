@@ -43,6 +43,7 @@ struct Settings {
     int smooth_motion{1};
     int win_filter{0};
     int full_textures{1};
+    int letterbox{0};               // build 15: 0 Off (the intro's black bars removed), 1 On
     int click_volume{1};            // build 15: menu click sounds 0 Off, 1 Low, 2 Medium, 3 High
     int fight_camera{0};            // 0 Follow (the game camera as is), 1 Steady (build 14: ignores small pans and zooms)
     float world_scale{1.0f};        // Fighter size (build 12): 2.0 = fighters look twice as big (eye distance and head motion halved)           // 1 Full: texture streaming off and no mip cut (build 11), 0 Game: the game's own streaming              // 0 Off, 1 On: the game's gray brush filter on the result screen after a win (build 11)           // 0 Off, 1 Predict, 2 Blend: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
@@ -66,7 +67,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -75,7 +76,7 @@ struct Settings {
         std::error_code ec{};
         std::filesystem::create_directories(path().parent_path(), ec);
         std::ofstream out{path(), std::ios::trunc};
-        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
+        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
             << "\nhud_size=" << hud_size << "\nhud_x=" << hud_x << "\nhud_y=" << hud_y << "\nhud_dist=" << hud_dist
             << "\nmenu_size=" << menu_size << "\nmenu_x=" << menu_x << "\nmenu_y=" << menu_y << "\nmenu_dist=" << menu_dist << "\n";
     }
@@ -291,6 +292,11 @@ struct Menu {
                 [this]() { return std::string{s.win_filter == 0 ?
                     "Off: the game's full-screen paint filter (the gray brush strokes and hex pattern after you win) is never drawn. It is painted on the screen, so in VR it looked glued to your face." :
                     "On: the game's full-screen paint filter is drawn as on a monitor (the gray brush strokes after you win)."}; });
+            choice("Letterbox", [this]() { return std::string{s.letterbox == 0 ? "Off" : "On"}; },
+                [this](int) { s.letterbox = 1 - s.letterbox; changed("letterbox"); },
+                [this]() { return std::string{s.letterbox == 0 ?
+                    "Off: no black bars at the top and bottom while the fighters walk in before a fight." :
+                    "On: the game's black cinema bars during the walk-in before a fight, as on a monitor."}; });
         } else if (t == 2) { // HUD
             choice("HUD", [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
                 [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },
