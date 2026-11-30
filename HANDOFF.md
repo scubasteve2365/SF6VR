@@ -14,6 +14,10 @@
 
 ### Release prep (2026-11-30)
 
+- **Build 22 = v1.0.1 on RigA** (dinput8 sha256 72a5d2f6..., not released): Steady menu drawn in 3D (fixed in the room),
+  Recenter resets head height and position, saved Picture applied at start. From Steve's Quest 3 test of v1.0. Release files
+  in release\SF6VR updated (dinput8, README v1.0.1); zip and GitHub release only when Steve says.
+
 - **Release v1.0** (2026-11-30, first published as pre-release v1.0-rc3, then made v1.0 at Steve's word): https://github.com/scubasteve2365/SF6VR/releases/tag/v1.0. Earlier: (Steve: "yes publish the private release"): https://github.com/scubasteve2365/SF6VR/releases/tag/v1.0-rc3, zip sha256 f090ecb3...9be299. Repo stays private; public only on Steve's word.
 
 - **Build 21 = v1.0 candidate 3** (dinput8 sha256 343fa3d5..., sf6vr_eyesize.exe f8d2f819...): no restart on the first VR launch.
