@@ -35,7 +35,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "build 17";
+inline constexpr const char* VERSION = "build 18";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -143,7 +143,9 @@ struct Menu {
     std::atomic<bool> open{false};
     std::atomic<bool> block_input{false};
     std::atomic<bool> picture_steady{false};
-    std::atomic<bool> picture_auto_steady{false}; // what Auto picked from the runtime at VR start
+    std::atomic<bool> picture_auto_steady{false};
+    std::atomic<int> preset_request{0}; // build 18: 1 = load VR baseline, 2 = load best VR performance (run in VR.cpp, game thread)
+    int armed_preset{0};                 // first press arms, second press on the same row runs it // what Auto picked from the runtime at VR start
     void apply_picture() {
         s.picture = std::clamp(s.picture, 0, 2);
         picture_steady = s.picture == 0 ? picture_auto_steady.load() : (s.picture == 1);
@@ -318,6 +320,12 @@ struct Menu {
                     "Auto: picks for your headset software. Virtual Desktop gets Steady, SteamVR gets Panel." :
                     s.picture == 1 ? "Steady: this menu is drawn into the game picture. Works everywhere; can look a little softer." :
                     "Panel: this menu is its own layer in front of the game, sharpest, but some headset software shows it badly."}; });
+            r.push_back({"Load VR baseline", Button, [this]() { return std::string{armed_preset == 1 ? "Press A again" : "Press A"}; },
+                [this](int) { if (armed_preset == 1) { preset_request = 1; armed_preset = 0; notice.clear(); } else { armed_preset = 1; } },
+                []() { return std::string{"Sets the game's graphics back to what this mod sets at first start: ambient occlusion, reflections, bloom, motion blur, depth of field, film grain, colour fringes and VSync off, Screen shake, Screen filter and Letterbox Off. Your quality settings and this mod's HUD and menu placement are not changed. Press A twice."}; }});
+            r.push_back({"Load best VR performance", Button, [this]() { return std::string{armed_preset == 2 ? "Press A again" : "Press A"}; },
+                [this](int) { if (armed_preset == 2) { preset_request = 2; armed_preset = 0; } else { armed_preset = 2; } },
+                []() { return std::string{"Everything Load VR baseline does, plus shadows at their lowest and contact shadows off. On the lab PC this gained only about 2 percent: Resolution is the setting that matters most. Press A twice."}; }});
         } else if (t == 2) { // HUD
             choice("HUD", [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
                 [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },

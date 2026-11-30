@@ -22,7 +22,7 @@
 | 19 | VR DID NOT START message | build 16 on RigA (seen working on RigB) |
 | 20 | Picture row | build 17 on RigA (Auto / Steady / Panel) |
 | 21 | Cutscenes on a flat panel | already so: movies are GUI "DemoMovie" turned into one flat world panel (RigB stereo: all dx -80, dy <= 2) |
-| 22 | Load VR baseline / best performance buttons | groundwork: SF6 option IDs and values found (RE_NOTES 2026-11-29 late night); apply path untested |
+| 22 | Load VR baseline / best performance buttons | build 18 on RigA (press A twice; best performance gains about 2 % on RigB, CPU bound) |
 | - | HUD split | Steve: not needed, keep the HUD as is |
 | - | Arcade stick menu chord | Steve: not needed |
 | - | DualSense | Steve: skip |

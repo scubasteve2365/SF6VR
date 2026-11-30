@@ -1988,7 +1988,10 @@ void VR::disable_bad_effects() {
     // depth of field (motion blur, lens flare, lens distortion are praydog's, every frame). One GAMESET line with the result.
     if (sdk::GameIdentity::get().is_sf6()) {
         static bool s_done = false;
-        if (!s_done) {
+        // Build 18: the menu's "Load VR baseline" (1) and "Load best VR performance" (2) buttons run the same writes on the game
+        // thread; 2 also lowers shadows and turns contact shadows off (RigB: about 2 % more pairs a second, CPU bound there).
+        const int preset = sf6vr::Menu::get().preset_request.exchange(0);
+        if (!s_done || preset != 0) {
             s_done = true;
             std::string log{};
             auto get_i = [&](const char* name) -> int {
@@ -2015,7 +2018,19 @@ void VR::disable_bad_effects() {
             set_i("get_ChromaticAberration", "set_ChromaticAberration", 0, "ChromaticAberration");
             set_i("get_FilmGrainEnable", "set_FilmGrainEnable", 0, "FilmGrain");
             set_i("get_DepthOfFiledEnable", "set_DepthOfFiledEnable", 0, "DepthOfField");
-            spdlog::info("[SF6VR] EFFECTS off at VR start:{}", log);
+            if (preset != 0) {
+                set_i("get_MotionBlurEnable", "set_MotionBlurEnable", 0, "MotionBlur");
+                set_i("get_VSync", "set_VSync", 0, "VSync");
+                auto& ms = sf6vr::Menu::get().s;
+                ms.screen_shake = 0; ms.win_filter = 0; ms.letterbox = 0; // the game effects the mod's rows control
+                log += " mod rows Screen shake/Screen filter/Letterbox Off; TAA stays forced on;";
+                if (preset == 2) {
+                    set_i("get_ShadowQuality", "set_ShadowQuality", 0, "Shadow (0=lowest)");
+                    set_i("get_ContactShadowSetting", "set_ContactShadowSetting", 0, "ContactShadow (0=off)");
+                }
+                sf6vr::Menu::get().changed(preset == 2 ? "best VR performance" : "VR baseline");
+            }
+            spdlog::info("[SF6VR] EFFECTS off {}:{}", preset == 2 ? "(Load best VR performance)" : preset == 1 ? "(Load VR baseline)" : "at VR start", log);
             spdlog::info("[SF6VR] GAMESET VSync {} MotionBlur {} AntiAliasing {} Texture {} Mesh {} Shadow {} SSSS {} ContactShadow {} ImageQualityRate {:.2f} Upscale {}",
                 get_i("get_VSync") & 0xff, get_i("get_MotionBlurEnable") & 0xff, get_i("get_AntiAliasing"), get_i("get_TextureQuality"), get_i("get_MeshQuality"),
                 get_i("get_ShadowQuality"), get_i("get_SSSSSetting"), get_i("get_ContactShadowSetting"),
