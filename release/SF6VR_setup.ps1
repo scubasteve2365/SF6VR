@@ -166,7 +166,7 @@ $hadRf = $true
 if (Test-Path -LiteralPath $marker) { $hadRf = (Get-Content -LiteralPath $marker -Raw) -match 'existed before: True' }
 if (-not $hadRf) {
     # The reframework folder and REFramework's own config and logs came with this mod: remove them too.
-    foreach ($p in @('reframework', 're2_fw_config.txt', 're2_framework_log.txt', 're2_framework_log.prev.txt', 'reframework_crash.dmp')) {
+    foreach ($p in @('reframework', 're2_fw_config.txt', 're2_framework_log.txt', 're2_framework_log.prev.txt', 'reframework_crash.dmp', 'reframework_accessed_files.txt', 'reframework_loose_files.txt')) {
         $q = Join-Path $game $p
         if (Test-Path -LiteralPath $q) { Remove-Item -LiteralPath $q -Recurse -Force; Say "Removed $p" }
     }

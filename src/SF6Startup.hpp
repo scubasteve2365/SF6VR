@@ -99,33 +99,50 @@ inline std::filesystem::path eyesize_cache(const std::filesystem::path& dir) {
     return dir / "reframework" / "data" / "sf6vr_eyesize.txt";
 }
 
-// Sets NormalWindowResolution in the config text (adds the line after WindowMode when it is missing). Returns a log note.
+// Sets NormalWindowResolution in the [RenderConfig] section of the config text (the game reads it only there). Removes stray
+// copies elsewhere (v1.0 clean-install test, 2026-11-30: a fresh config.ini got the line under [Graphics] and kept 1920x1080).
+// Adds the section when it is missing. Returns a log note.
 inline std::string set_window_resolution(std::string& text, uint32_t w, uint32_t h) {
     char res[96]{};
     sprintf_s(res, "(%u.000000,%u.000000)", w, h);
-    const auto rp = text.find("NormalWindowResolution=");
-    if (rp != std::string::npos) {
-        const auto re = text.find_first_of("\r\n", rp);
-        const auto old_res = text.substr(rp + 23, (re == std::string::npos ? text.size() : re) - (rp + 23));
-        text.replace(rp + 23, old_res.size(), res);
-        return "NormalWindowResolution " + old_res + " -> " + res;
-    }
-    // Steve's RigA config.ini had no such line (build 1, 2026-11-26)
     const std::string eol = text.find("\r\n") != std::string::npos ? "\r\n" : "\n";
-    const std::string line = std::string{"NormalWindowResolution="} + res;
-    const auto wm = text.find("WindowMode=");
-    if (wm != std::string::npos) {
-        auto we = text.find_first_of("\r\n", wm);
-        if (we == std::string::npos) {
-            text += eol + line;
-        } else {
-            we = text.find_first_not_of("\r\n", we);
-            text.insert(we == std::string::npos ? text.size() : we, line + eol);
+    const std::string key = "NormalWindowResolution=";
+    auto section_start = text.find("[RenderConfig]");
+    auto section_end = [&](size_t from) {
+        const auto n = text.find("\n[", from);
+        return n == std::string::npos ? text.size() : n + 1;
+    };
+    // remove the key outside [RenderConfig]
+    int removed = 0;
+    for (size_t pos = 0; (pos = text.find(key, pos)) != std::string::npos;) {
+        const bool inside = section_start != std::string::npos && pos > section_start && pos < section_end(section_start + 1);
+        const bool line_start = pos == 0 || text[pos - 1] == '\n';
+        if (!inside && line_start) {
+            auto e = text.find('\n', pos);
+            text.erase(pos, (e == std::string::npos ? text.size() : e + 1) - pos);
+            ++removed;
+            section_start = text.find("[RenderConfig]");
+            continue;
         }
-    } else {
-        text += eol + line + eol;
+        pos += key.size();
     }
-    return std::string{"NormalWindowResolution line added: "} + res;
+    if (section_start == std::string::npos) {
+        if (!text.empty() && text.back() != '\n') text += eol;
+        text += "[RenderConfig]" + eol + key + res + eol;
+        return std::string{"[RenderConfig] section added with "} + key + res + (removed ? " (stray copies removed)" : "");
+    }
+    const auto end = section_end(section_start + 1);
+    const auto rp = text.find(key, section_start);
+    if (rp != std::string::npos && rp < end) {
+        const auto re = text.find_first_of("\r\n", rp);
+        const auto old_res = text.substr(rp + key.size(), (re == std::string::npos ? text.size() : re) - (rp + key.size()));
+        text.replace(rp + key.size(), old_res.size(), res);
+        return "NormalWindowResolution " + old_res + " -> " + res + (removed ? " (stray copies removed)" : "");
+    }
+    auto he = text.find('\n', section_start);
+    he = he == std::string::npos ? text.size() : he + 1;
+    text.insert(he, key + res + eol);
+    return std::string{"NormalWindowResolution line added to [RenderConfig]: "} + res + (removed ? " (stray copies removed)" : "");
 }
 
 inline void force_windowed_mode() {

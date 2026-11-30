@@ -4721,7 +4721,13 @@ void VR::on_config_load(const utility::Config& cfg) {
         {
             // remember this eye size for the next start (SF6Startup.hpp writes it into config.ini before the game reads it)
             const auto exe = utility::get_module_path(utility::get_executable());
-            std::ofstream{sf6vr::eyesize_cache(std::filesystem::path{exe.value_or("")}.parent_path())} << get_hmd_width() << " " << get_hmd_height() << "\n";
+            {
+                // v1.0: a fresh install has no reframework\\data folder yet; without it the cache was never written
+                const auto cache = sf6vr::eyesize_cache(std::filesystem::path{exe.value_or("")}.parent_path());
+                std::error_code dec{};
+                std::filesystem::create_directories(cache.parent_path(), dec);
+                std::ofstream{cache} << get_hmd_width() << " " << get_hmd_height() << "\n";
+            }
             const auto dir = std::filesystem::path{exe.value_or("")}.parent_path();
             std::ifstream in{dir / "config.ini", std::ios::binary};
             if (in) {
