@@ -20,7 +20,7 @@
 | 17 | Screen shake off by default | build 16 on RigA (Screen shake row, sets the game's own option) |
 | 18 | Game speed at 90 and 120 Hz | RigB: 72: 60.0; 90: 59.0-59.7; 120: 58.4-59.3 (GPU-bound on RigB) |
 | 19 | VR DID NOT START message | build 16 on RigA (seen working on RigB) |
-| 20 | Picture row | planned |
+| 20 | Picture row | build 17 on RigA (Auto / Steady / Panel) |
 | 21 | Cutscenes on a flat panel | planned |
 | 22 | Load VR baseline / best performance buttons | last |
 | - | HUD split | Steve: not needed, keep the HUD as is |

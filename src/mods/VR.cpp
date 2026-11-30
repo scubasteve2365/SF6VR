@@ -1143,7 +1143,8 @@ std::optional<std::string> VR::initialize_openxr() {
         std::string rn{ip.runtimeName};
         const bool vd = rn.find("VirtualDesktop") != std::string::npos || rn.find("Virtual Desktop") != std::string::npos ||
             getenv("SF6VR_LAB_STEADY") != nullptr;
-        sf6vr::Menu::get().picture_steady = vd;
+        sf6vr::Menu::get().picture_auto_steady = vd;
+        sf6vr::Menu::get().apply_picture(); // build 17: the Picture row can override Auto (Steady / Panel)
         spdlog::info("[SF6VR] PICTURE Auto: runtime \"{}\" {}.{}.{}, headset \"{}\": menu on the {}", rn, XR_VERSION_MAJOR(ip.runtimeVersion),
             XR_VERSION_MINOR(ip.runtimeVersion), XR_VERSION_PATCH(ip.runtimeVersion), system_properties.systemName,
             vd ? "eye images (projection, Steady)" : "quad layer (Panel)");
@@ -3995,6 +3996,8 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 if (const int c = lab.cmd_eyelog.exchange(-1); c >= 0) { sm.eye_log = c; }
                 if (const int c = lab.cmd_meshdiff.exchange(-1); c >= 0) { sm.mesh_diff = c; }
                 if (const int c = lab.cmd_syncx.exchange(-1); c >= 0) { sm.sync_extra = c; }
+                if (const int c = lab.cmd_menu.exchange(-1); c >= 0) { sf6vr::Menu::get().set_open(c == 1, "lab command"); }
+                if (const int c = lab.cmd_menunav.exchange(-1); c >= 0) { sf6vr::Menu::get().lab_nav(c); }
                 sm.on_tick_start();
                 if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2 || c == 4 || c == 5); sm.alt_mod3 = (c == 3 || c == 4); sm.alt_ramp = (c == 5); }
                 if (const int c = lab.cmd_redirty.exchange(-1); c >= 0) { sm.redirty = c; }

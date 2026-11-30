@@ -107,7 +107,7 @@ struct Lab {
         for (auto& x : chain_skip) { if (x == n) return true; }
         return false;
     }
-    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}, cmd_eyefix{-1}, cmd_eyelog{-1}, cmd_meshdiff{-1}, cmd_syncx{-1}; // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
+    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}, cmd_eyefix{-1}, cmd_eyelog{-1}, cmd_meshdiff{-1}, cmd_syncx{-1}, cmd_menu{-1}, cmd_menunav{-1}; // lab "menu 0|1", "menunav 0..5" (up down left right tab A): drive the mod menu without keys // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
     // Called each tick with the runtime's display period in ns (0 = VR not running).
@@ -431,6 +431,10 @@ struct Lab {
                 spdlog::info("[SF6LAB] cmd rfdec {}", rf_dec.load());
             } else if (l.rfind("eyefix ", 0) == 0) {
                 cmd_eyefix = std::stoi(l.substr(7));
+            } else if (l.rfind("menunav ", 0) == 0) {
+                cmd_menunav = std::stoi(l.substr(8));
+            } else if (l.rfind("menu ", 0) == 0) {
+                cmd_menu = std::stoi(l.substr(5));
             } else if (l.rfind("syncx ", 0) == 0) {
                 cmd_syncx = std::stoi(l.substr(6));
                 spdlog::info("[SF6LAB] cmd syncx {}", cmd_syncx.load());

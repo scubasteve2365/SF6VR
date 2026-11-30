@@ -35,7 +35,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "build 16";
+inline constexpr const char* VERSION = "build 17";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -43,6 +43,7 @@ struct Settings {
     int smooth_motion{1};
     int win_filter{0};
     int full_textures{1};
+    int picture{0};                 // build 17: 0 Auto (by runtime), 1 Steady (drawn into the eye images), 2 Panel (own quad layer)
     int screen_shake{0};            // build 16: 0 Off (the game's Screen Shake option held off), 1 On
     int letterbox{0};               // build 15: 0 Off (the intro's black bars removed), 1 On
     int click_volume{1};            // build 15: menu click sounds 0 Off, 1 Low, 2 Medium, 3 High
@@ -68,7 +69,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); i("screen_shake", screen_shake); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); i("screen_shake", screen_shake); i("picture", picture); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -77,7 +78,7 @@ struct Settings {
         std::error_code ec{};
         std::filesystem::create_directories(path().parent_path(), ec);
         std::ofstream out{path(), std::ios::trunc};
-        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nscreen_shake=" << screen_shake << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
+        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nscreen_shake=" << screen_shake << "\npicture=" << picture << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
             << "\nhud_size=" << hud_size << "\nhud_x=" << hud_x << "\nhud_y=" << hud_y << "\nhud_dist=" << hud_dist
             << "\nmenu_size=" << menu_size << "\nmenu_x=" << menu_x << "\nmenu_y=" << menu_y << "\nmenu_dist=" << menu_dist << "\n";
     }
@@ -142,6 +143,13 @@ struct Menu {
     std::atomic<bool> open{false};
     std::atomic<bool> block_input{false};
     std::atomic<bool> picture_steady{false};
+    std::atomic<bool> picture_auto_steady{false}; // what Auto picked from the runtime at VR start
+    void apply_picture() {
+        s.picture = std::clamp(s.picture, 0, 2);
+        picture_steady = s.picture == 0 ? picture_auto_steady.load() : (s.picture == 1);
+        spdlog::info("[SF6VR] PICTURE {}: menu {}", s.picture == 0 ? "Auto" : s.picture == 1 ? "Steady" : "Panel",
+            picture_steady.load() ? "drawn into the eye images" : "on its own quad layer");
+    }
     std::string notice{}; // shown in red at the top of the menu (for example: restart once)
     // Snapshot row: the menu closes, 3 s later both eyes are saved (reframework\data\snapshots, PNG and JPG)
     std::chrono::steady_clock::time_point snapshot_at{};
@@ -303,6 +311,13 @@ struct Menu {
                 [this]() { return std::string{s.letterbox == 0 ?
                     "Off: no black bars at the top and bottom while the fighters walk in before a fight." :
                     "On: the game's black cinema bars during the walk-in before a fight, as on a monitor."}; });
+            choice("Picture", [this]() { static const char* n[] = {"Auto", "Steady", "Panel"}; return std::string{n[std::clamp(s.picture, 0, 2)]} +
+                    (s.picture == 0 ? (picture_auto_steady.load() ? " (Steady)" : " (Panel)") : ""); },
+                [this](int d) { s.picture = (s.picture + (d < 0 ? 2 : 1)) % 3; apply_picture(); changed("picture"); },
+                [this]() { return std::string{s.picture == 0 ?
+                    "Auto: picks for your headset software. Virtual Desktop gets Steady, SteamVR gets Panel." :
+                    s.picture == 1 ? "Steady: this menu is drawn into the game picture. Works everywhere; can look a little softer." :
+                    "Panel: this menu is its own layer in front of the game, sharpest, but some headset software shows it badly."}; });
         } else if (t == 2) { // HUD
             choice("HUD", [this]() { return std::string{s.hud_mode == 0 ? "Fixed" : "Follows head"}; },
                 [this](int) { s.hud_mode = 1 - s.hud_mode; changed("HUD mode"); },
@@ -456,6 +471,20 @@ struct Menu {
                 block_input = false;
             }
         }
+    }
+
+    // lab "menunav n": 0 up, 1 down, 2 left, 3 right, 4 next tab, 5 A (RigB's keys and pad do not always reach the mod)
+    void lab_nav(int n) {
+        if (!open.load()) return;
+        std::scoped_lock _{mtx};
+        if (n == 4) { tab = (tab + 1) % (int)TABS.size(); row = 0; spdlog::info("[SF6LAB] menunav tab {}", TABS[tab]); return; }
+        auto rows = rows_for(tab);
+        if (rows.empty()) return;
+        if (n == 0 || n == 1) row = std::clamp(row + (n == 0 ? -1 : 1), 0, (int)rows.size() - 1);
+        auto& r = rows[row];
+        if (n == 2 || n == 3) { if (r.kind != Button) r.change(n == 2 ? -1 : 1); }
+        if (n == 5) r.change(1);
+        spdlog::info("[SF6LAB] menunav {}: tab {} row {} '{}' = {}", n, TABS[tab], row, r.label, r.value());
     }
 
     // ---- drawing (ImGui frame) ----
