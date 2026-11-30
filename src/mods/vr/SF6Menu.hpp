@@ -18,10 +18,15 @@
 #include <functional>
 #include <map>
 #include <mutex>
+#include <memory>
+#include <unordered_map>
+#include <vector>
 #include <string>
 
 #include <Windows.h>
 #include <Xinput.h>
+#include <mmsystem.h>
+#pragma comment(lib, "winmm.lib")
 
 #include <imgui.h>
 #include <spdlog/spdlog.h>
@@ -30,7 +35,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "build 14";
+inline constexpr const char* VERSION = "build 15";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -38,6 +43,7 @@ struct Settings {
     int smooth_motion{1};
     int win_filter{0};
     int full_textures{1};
+    int click_volume{1};            // build 15: menu click sounds 0 Off, 1 Low, 2 Medium, 3 High
     int fight_camera{0};            // 0 Follow (the game camera as is), 1 Steady (build 14: ignores small pans and zooms)
     float world_scale{1.0f};        // Fighter size (build 12): 2.0 = fighters look twice as big (eye distance and head motion halved)           // 1 Full: texture streaming off and no mip cut (build 11), 0 Game: the game's own streaming              // 0 Off, 1 On: the game's gray brush filter on the result screen after a win (build 11)           // 0 Off, 1 Predict, 2 Blend: fights tick at the headset rate with in-between poses (SF6Smooth.hpp)
     float hud_size{1.0f}, hud_x{0.0f}, hud_y{0.0f}, hud_dist{1.0f}; // 1 m = praydog's 2D UI distance
@@ -60,7 +66,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -69,7 +75,7 @@ struct Settings {
         std::error_code ec{};
         std::filesystem::create_directories(path().parent_path(), ec);
         std::ofstream out{path(), std::ios::trunc};
-        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
+        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
             << "\nhud_size=" << hud_size << "\nhud_x=" << hud_x << "\nhud_y=" << hud_y << "\nhud_dist=" << hud_dist
             << "\nmenu_size=" << menu_size << "\nmenu_x=" << menu_x << "\nmenu_y=" << menu_y << "\nmenu_dist=" << menu_dist << "\n";
     }
@@ -80,6 +86,49 @@ struct Pose {
     float px{}, py{}, pz{};
     float qx{}, qy{}, qz{}, qw{1.0f};
 };
+
+// Build 15: menu click sounds, generated as small WAV tones (not the game's audio, not Beep()) and played with PlaySound.
+// Same method as PragmataVR's menu. One cached image per tone and level, never freed (PlaySound reads it asynchronously).
+enum class Click { Move, Change, Tab, Open, Close, Refused };
+inline void play_click(Click c, int level) {
+    if (level <= 0) {
+        return;
+    }
+    static std::mutex mtx{};
+    static std::unordered_map<int, std::unique_ptr<std::vector<uint8_t>>> cache{};
+    std::scoped_lock _{mtx};
+    const int key = (int)c * 10 + level;
+    auto it = cache.find(key);
+    if (it == cache.end()) {
+        struct T { float f0, f1; uint32_t ms; };
+        static const T tones[] = {{1500.0f, 1500.0f, 22}, {1900.0f, 1900.0f, 28}, {1100.0f, 1400.0f, 40},
+                                  {900.0f, 1600.0f, 70}, {1300.0f, 700.0f, 70}, {230.0f, 200.0f, 140}};
+        const T t = tones[(int)c];
+        static const float amp_for_level[] = {0.0f, 0.06f, 0.12f, 0.25f};
+        constexpr uint32_t rate = 44100;
+        const uint32_t n = rate * t.ms / 1000u, fade = rate * 4u / 1000u, bytes = n * 2u;
+        auto w = std::make_unique<std::vector<uint8_t>>();
+        auto& v = *w;
+        const auto put32 = [&](uint32_t x) { for (int i = 0; i < 4; ++i) v.push_back((uint8_t)(x >> (8 * i))); };
+        const auto put16 = [&](uint16_t x) { v.push_back((uint8_t)x); v.push_back((uint8_t)(x >> 8)); };
+        const auto tag = [&](const char* q) { v.insert(v.end(), q, q + 4); };
+        tag("RIFF"); put32(36 + bytes); tag("WAVE");
+        tag("fmt "); put32(16); put16(1); put16(1); put32(rate); put32(rate * 2); put16(2); put16(16);
+        tag("data"); put32(bytes);
+        float phase = 0.0f;
+        for (uint32_t i = 0; i < n; ++i) {
+            const float k = (float)i / (float)n;
+            const float f = t.f0 + (t.f1 - t.f0) * k; // a short sweep for open, close and refused
+            phase += 6.2831853f * f / (float)rate;
+            float env = 1.0f;
+            if (i < fade) env = (float)i / (float)fade;
+            else if (n - i < fade) env = (float)(n - i) / (float)fade;
+            put16((uint16_t)(int16_t)(std::sin(phase) * 32767.0f * amp_for_level[std::clamp(level, 0, 3)] * env));
+        }
+        it = cache.emplace(key, std::move(w)).first;
+    }
+    PlaySoundA((LPCSTR)it->second->data(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
+}
 
 struct Menu {
     static Menu& get() {
@@ -175,6 +224,7 @@ struct Menu {
         }
         open = o;
         block_input = true;
+        play_click(o ? Click::Open : Click::Close, s.click_volume);
         spdlog::info("[SF6VR] MENU {} ({})", o ? "opened" : "closed", how);
     }
 
@@ -251,6 +301,9 @@ struct Menu {
             value_row("Up / down", s.hud_y, 0.05f, -2.0f, 2.0f, cm, "HUD vertical", "Moves the HUD up or down.");
             value_row("Distance", s.hud_dist, 0.1f, 0.5f, 10.0f, m2, "HUD distance", "How far away the HUD is.");
         } else if (t == 3) { // MOD MENU
+            choice("Click volume", [this]() { static const char* n[] = {"Off", "Low", "Medium", "High"}; return std::string{n[std::clamp(s.click_volume, 0, 3)]}; },
+                [this](int d) { s.click_volume = std::clamp(s.click_volume + (d < 0 ? -1 : 1), 0, 3); changed("click volume"); },
+                []() { return std::string{"How loud this menu's clicks are. Off is silent."}; });
             value_row("Size", s.menu_size, 0.05f, 0.5f, 2.0f, pct, "menu size", "How big this menu is. Moving the menu never moves the HUD.");
             value_row("Left / right", s.menu_x, 0.05f, -2.0f, 2.0f, cm, "menu horizontal", "Moves this menu left or right.");
             value_row("Up / down", s.menu_y, 0.05f, -2.0f, 2.0f, cm, "menu vertical", "Moves this menu up or down.");
@@ -357,16 +410,24 @@ struct Menu {
             }
 
             std::scoped_lock _{mtx};
-            if ((pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) || k_pgdn) { tab = (tab + 1) % (int)TABS.size(); row = 0; }
-            if ((pressed & XINPUT_GAMEPAD_LEFT_SHOULDER) || k_pgup) { tab = (tab + (int)TABS.size() - 1) % (int)TABS.size(); row = 0; }
+            const int vol = s.click_volume;
+            if ((pressed & XINPUT_GAMEPAD_RIGHT_SHOULDER) || k_pgdn) { tab = (tab + 1) % (int)TABS.size(); row = 0; play_click(Click::Tab, vol); }
+            if ((pressed & XINPUT_GAMEPAD_LEFT_SHOULDER) || k_pgup) { tab = (tab + (int)TABS.size() - 1) % (int)TABS.size(); row = 0; play_click(Click::Tab, vol); }
             auto rows = rows_for(tab);
+            const int old_row = row;
             row = std::clamp(row + dir_y, 0, (int)rows.size() - 1);
+            if (dir_y != 0) play_click(row != old_row ? Click::Move : Click::Refused, vol);
             auto& r = rows[row];
             if (dir_x != 0 && r.kind != Button) {
+                const auto before = r.value();
                 r.change(dir_x);
+                play_click(r.value() != before ? Click::Change : Click::Refused, s.click_volume);
             }
             if ((pressed & XINPUT_GAMEPAD_A) || k_enter) {
+                if (r.kind == Button) play_click(Click::Change, vol);
+                const auto before = r.value();
                 r.change(1);
+                if (r.kind != Button) play_click(r.value() != before ? Click::Change : Click::Refused, s.click_volume);
             }
             if ((pressed & XINPUT_GAMEPAD_B) || k_esc || k_back) {
                 set_open(false, (pressed & XINPUT_GAMEPAD_B) ? "B" : "Esc");
