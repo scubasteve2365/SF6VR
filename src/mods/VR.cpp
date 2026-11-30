@@ -68,6 +68,7 @@
 #include "../SF6Startup.hpp"
 #include "vr/SF6Online.hpp"
 #include "vr/SF6Menu.hpp"
+#include "vr/SF6MenuFont.hpp"
 
 // SF6VR build 11: last time a result screen GUI drew; win screen filter state
 static std::chrono::steady_clock::time_point g_sf6_result_seen{};
@@ -3869,7 +3870,44 @@ void VR::sf6vr_menu_tick() {
 void VR::on_frame() {
     if (get_runtime()->loaded && is_hmd_active()) {
         sf6vr::Menu::get().draw();
+        return;
     }
+
+    // SF6VR build 16 (standards "OpenXR start failures"): a flat game must never be silent. When VR did not start, say so on the
+    // monitor with the error and one plain step. RigB saw "Could not create openxr instance: -2" twice when SteamVR's server was
+    // not running yet; a restart of the game fixed it.
+    std::string err{};
+    if (m_openxr != nullptr && m_openxr->error.has_value()) {
+        err = m_openxr->error.value();
+    }
+    if (err.empty()) {
+        return;
+    }
+    static bool s_logged = false;
+    if (!s_logged) {
+        s_logged = true;
+        spdlog::error("[SF6VR] VR DID NOT START: {} (the notice is shown on the monitor)", err);
+    }
+    ImGui::SetNextWindowPos(ImVec2{30.0f, 30.0f}, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2{760.0f, 0.0f}, ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4{0.06f, 0.05f, 0.14f, 0.95f});
+    ImGui::PushStyleColor(ImGuiCol_Border, ImVec4{1.0f, 0.18f, 0.6f, 1.0f});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2.0f);
+    ImGui::Begin("##sf6vr_notstarted", nullptr, ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+        ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav);
+    if (sf6vr_font::g_menu_font_bold != nullptr) ImGui::PushFont(sf6vr_font::g_menu_font_bold);
+    ImGui::TextColored(ImVec4{1.0f, 0.4f, 0.75f, 1.0f}, "STREET FIGHTER 6 VR: VR DID NOT START");
+    if (sf6vr_font::g_menu_font_bold != nullptr) ImGui::PopFont();
+    if (sf6vr_font::g_menu_font != nullptr) ImGui::PushFont(sf6vr_font::g_menu_font);
+    ImGui::PushTextWrapPos(740.0f);
+    ImGui::TextWrapped("Turn on your headset and start SteamVR (Pimax) or Virtual Desktop (Quest) first, wait until it is ready, then close the game and start it again.");
+    ImGui::TextDisabled("Error: %s", err.c_str());
+    ImGui::TextDisabled("Details are in re2_framework_log.txt in the game folder.");
+    ImGui::PopTextWrapPos();
+    if (sf6vr_font::g_menu_font != nullptr) ImGui::PopFont();
+    ImGui::End();
+    ImGui::PopStyleVar(1);
+    ImGui::PopStyleColor(2);
 }
 
 void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
