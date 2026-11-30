@@ -8,6 +8,10 @@
   Snapshot moved to Developer, Textures row and its code removed (Steve: no visible change). RigB Training: stereo dy 0, 72.0 pairs/s.
 - Build 12: build 11 + "Fighter size" slider (30-400 %). Steve: works. Build 11 Screen filter: Steve: fixed.
 
+- **Phase 3 closed for SF6** (Steve, 2026-11-30): alternate eye, AFW, frame generation and rebuilt stereo skipped (they fight the
+  60-tick fight pacing); fixed foveated rendering skipped (SF6 is CPU limited: graphics settings gained about 2 % on RigB).
+  Next: release prep (RELEASE.md). Leaf flicker parked (RE_NOTES 2026-11-30).
+
 ### Phase 2 table (Steve's calls, 2026-11-29)
 
 | # | Item | Status |
