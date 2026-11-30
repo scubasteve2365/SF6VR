@@ -12,6 +12,7 @@ echo   2  Uninstall (puts the game back exactly as it was)
 echo.
 set "CHOICE="
 set /p CHOICE=" Type 1 or 2 and press Enter: "
+if defined CHOICE set "CHOICE=%CHOICE: =%"
 if "%CHOICE%"=="1" set "MODE=install"
 if "%CHOICE%"=="2" set "MODE=uninstall"
 if not defined MODE (
