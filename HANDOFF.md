@@ -14,6 +14,8 @@
 
 ### Release prep (2026-11-30)
 
+- **Private pre-release v1.0-rc3** published 2026-11-30 (Steve: "yes publish the private release"): https://github.com/scubasteve2365/SF6VR/releases/tag/v1.0-rc3, zip sha256 f090ecb3...9be299. Repo stays private; public only on Steve's word.
+
 - **Build 21 = v1.0 candidate 3** (dinput8 sha256 343fa3d5..., sf6vr_eyesize.exe f8d2f819...): no restart on the first VR launch.
   The mod starts sf6vr_eyesize.exe from DllMain to ask the headset for the eye size before the game reads config.ini (own
   process, 20 s limit with no saved size, 6 s with one). Also fixes a headset switch (Pimax to Quest) the same launch. A
