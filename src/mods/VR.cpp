@@ -3858,9 +3858,22 @@ void VR::sf6vr_menu_tick() {
             const auto& l = m_openxr->view_space_location.pose;
             p.px = l.position.x; p.py = l.position.y; p.pz = l.position.z;
             p.qx = l.orientation.x; p.qy = l.orientation.y; p.qz = l.orientation.z; p.qw = l.orientation.w;
+            if (const auto lab_yaw = sf6lab::Lab::get().head_yaw.load(); lab_yaw != 0.0f) { // lab: fake head turn also turns the anchors
+                const auto q = glm::quat{p.qw, p.qx, p.qy, p.qz} * glm::angleAxis(glm::radians(lab_yaw), glm::vec3{0.0f, 1.0f, 0.0f});
+                p.qx = q.x; p.qy = q.y; p.qz = q.z; p.qw = q.w;
+            }
             return p;
         };
-        menu.do_recenter = [this]() { recenter_view(); };
+        menu.do_recenter = [this]() {
+            // v1.0.1: also the head's position and height (Steve's Quest 3 test: the first run's start point was taken before
+            // Virtual Desktop's tracking settled, the room sat in the floor and Recenter, yaw only, could not fix it)
+            recenter_view();
+            const auto before = get_standing_origin();
+            set_standing_origin(get_position(0));
+            const auto after = get_standing_origin();
+            spdlog::info("[SF6VR] RECENTER head start point ({:.2f}, {:.2f}, {:.2f}) -> ({:.2f}, {:.2f}, {:.2f})", before.x, before.y, before.z,
+                after.x, after.y, after.z);
+        };
         menu.take_snapshot = []() { sf6lab::Lab::get().request_snapshot("menu"); };
         menu.apply_resolution = [this](int pct) {
             m_resolution_scale->value() = (float)pct / 100.0f;

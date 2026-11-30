@@ -11,6 +11,10 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <../../directxtk12-src/Inc/SpriteBatch.h>
 #include <../../directxtk12-src/Inc/DescriptorHeap.h>
+#include <../../directxtk12-src/Inc/Effects.h>
+#include <../../directxtk12-src/Inc/PrimitiveBatch.h>
+#include <../../directxtk12-src/Inc/VertexTypes.h>
+#include <../../directxtk12-src/Inc/CommonStates.h>
 
 #include <../../directxtk12-src/Inc/ScreenGrab.h>
 #include <wincodec.h>
@@ -102,6 +106,12 @@ struct Sf6MenuPaste {
     std::array<ID3D12Resource*, 8> rtv_res{};
     d3d12::CommandContext cmds{};
     bool ready{false}, failed{false};
+    // v1.0.1: the menu as a real 3D quad (perspective), so it stays fixed in the room when the head turns or tilts
+    std::unique_ptr<DirectX::CommonStates> states{};
+    std::unique_ptr<DirectX::BasicEffect> effect{};
+    std::unique_ptr<DirectX::PrimitiveBatch<DirectX::VertexPositionTexture>> prim{};
+    DXGI_FORMAT effect_format{DXGI_FORMAT_UNKNOWN};
+    bool effect_failed{false};
 };
 static Sf6MenuPaste g_sf6_paste{};
 
@@ -131,6 +141,25 @@ static void sf6_paste_menu(runtimes::OpenXR* oxr, ID3D12Resource* target, int ey
             upload.End(hook->get_command_queue()).wait();
             m.batch_format = td.Format;
             spdlog::info("[SF6VR] PICTURE menu painter ready for eye format {}", (int)td.Format);
+        }
+        if (!m.effect_failed && (m.effect == nullptr || m.effect_format != td.Format)) {
+            try {
+                if (m.states == nullptr) {
+                    m.states = std::make_unique<DirectX::CommonStates>(device);
+                }
+                DirectX::RenderTargetState out{td.Format, DXGI_FORMAT_UNKNOWN};
+                DirectX::EffectPipelineStateDescription ed{&DirectX::VertexPositionTexture::InputLayout, DirectX::CommonStates::AlphaBlend,
+                    DirectX::CommonStates::DepthNone, DirectX::CommonStates::CullNone, out};
+                m.effect = std::make_unique<DirectX::BasicEffect>(device, DirectX::EffectFlags::Texture, ed);
+                m.prim = std::make_unique<DirectX::PrimitiveBatch<DirectX::VertexPositionTexture>>(device);
+                m.effect_format = td.Format;
+                spdlog::info("[SF6VR] PICTURE menu 3D painter ready for eye format {}", (int)td.Format);
+            } catch (...) {
+                m.effect.reset();
+                m.prim.reset();
+                m.effect_failed = true;
+                spdlog::error("[SF6VR] PICTURE menu 3D painter failed: flat painter used");
+            }
         }
         if (m.imgui_res != rt.Get()) {
             m.imgui_ctx.setup(device, rt.Get(), std::nullopt, std::nullopt, L"SF6VR menu source");
@@ -222,13 +251,36 @@ static void sf6_paste_menu(runtimes::OpenXR* oxr, ID3D12Resource* target, int ey
     cl->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
     cl->RSSetViewports(1, &vp);
     cl->RSSetScissorRects(1, &sc);
-    ID3D12DescriptorHeap* heaps[] = {m.imgui_ctx.srv_heap->Heap()};
-    cl->SetDescriptorHeaps(1, heaps);
-    m.batch->SetViewport(vp);
-    m.batch->Begin(cl, DirectX::DX12::SpriteSortMode::SpriteSortMode_Immediate);
-    m.batch->Draw(m.imgui_ctx.get_srv_gpu(), DirectX::XMUINT2{(uint32_t)rd.Width, (uint32_t)rd.Height}, DirectX::XMFLOAT2{c.x, c.y}, &src,
-        DirectX::Colors::White, roll, DirectX::XMFLOAT2{w * 0.5f, h * 0.5f}, DirectX::XMFLOAT2{dw / w, dh / h});
-    m.batch->End();
+    const bool three_d = m.effect != nullptr && m.prim != nullptr;
+    if (three_d) {
+        // the panel's four corners in stage space, through this eye's view and projection (glm column-vector matrices have the
+        // same memory layout as DirectXMath row-vector ones)
+        ID3D12DescriptorHeap* heaps[] = {m.imgui_ctx.srv_heap->Heap(), m.states->Heap()};
+        cl->SetDescriptorHeaps(2, heaps);
+        DirectX::XMFLOAT4X4 vpm{};
+        memcpy(&vpm, glm::value_ptr(view_proj), sizeof(vpm));
+        m.effect->SetMatrices(DirectX::XMMatrixIdentity(), DirectX::XMMatrixIdentity(), DirectX::XMLoadFloat4x4(&vpm));
+        m.effect->SetTexture(m.imgui_ctx.get_srv_gpu(), m.states->LinearClamp());
+        m.effect->Apply(cl);
+        const float u0f = (float)src.left / (float)rd.Width, u1f = (float)src.right / (float)rd.Width;
+        const float v0f = (float)src.top / (float)rd.Height, v1f = (float)src.bottom / (float)rd.Height;
+        auto vtx = [](const glm::vec3& p3, float u, float v) {
+            return DirectX::VertexPositionTexture{DirectX::XMFLOAT3{p3.x, p3.y, p3.z}, DirectX::XMFLOAT2{u, v}};
+        };
+        const auto tl = vtx(center - right + up, u0f, v0f), tr = vtx(center + right + up, u1f, v0f);
+        const auto br = vtx(center + right - up, u1f, v1f), bl = vtx(center - right - up, u0f, v1f);
+        m.prim->Begin(cl);
+        m.prim->DrawQuad(tl, tr, br, bl);
+        m.prim->End();
+    } else {
+        ID3D12DescriptorHeap* heaps[] = {m.imgui_ctx.srv_heap->Heap()};
+        cl->SetDescriptorHeaps(1, heaps);
+        m.batch->SetViewport(vp);
+        m.batch->Begin(cl, DirectX::DX12::SpriteSortMode::SpriteSortMode_Immediate);
+        m.batch->Draw(m.imgui_ctx.get_srv_gpu(), DirectX::XMUINT2{(uint32_t)rd.Width, (uint32_t)rd.Height}, DirectX::XMFLOAT2{c.x, c.y}, &src,
+            DirectX::Colors::White, roll, DirectX::XMFLOAT2{w * 0.5f, h * 0.5f}, DirectX::XMFLOAT2{dw / w, dh / h});
+        m.batch->End();
+    }
     b.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
     b.Transition.StateAfter = D3D12_RESOURCE_STATE_PRESENT;
     cl->ResourceBarrier(1, &b);
@@ -237,7 +289,7 @@ static void sf6_paste_menu(runtimes::OpenXR* oxr, ID3D12Resource* target, int ey
     static bool s_logged = false;
     if (!s_logged) {
         s_logged = true;
-        spdlog::info("[SF6VR] PICTURE menu drawn into the eye images (Steady): {:.0f}x{:.0f} px on screen, eye {}", dw, dh, eye);
+        spdlog::info("[SF6VR] PICTURE menu drawn into the eye images (Steady, {}): {:.0f}x{:.0f} px on screen, eye {}", m.effect != nullptr ? "3D" : "flat", dw, dh, eye);
     }
 }
 

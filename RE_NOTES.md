@@ -616,3 +616,22 @@ Build: Steam 25071972, exe 1.0.0.34 sha256 26095ad8... (unchanged). RigB, SteamV
   fills in the rest and shows its own first-run "shader warming" question at full eye size.
 - dinput8.dll sha256 343fa3d5eb4f8172f1b20dc6f87eb1326a99366a5b62d2e0e8bced021c44f55c,
   sf6vr_eyesize.exe f8d2f819c5df2721ba0833887c5f72177173858ee2e7a8b2f5fb04e0fd3288bb.
+
+## 2026-11-30 evening: v1.0.1 (build 22), after Steve's Quest 3 / Virtual Desktop test of v1.0
+
+Same game build (Steam 25071972, exe 1.0.0.34).
+- Quest 3 first run: room in the floor, menu Recenter did not fix it. Cause: m_standing_origin (head start point, height
+  included) is taken once at the first valid pose (and on XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING); the menu
+  Recenter only reset yaw (recenter_view). Fix: menu Recenter (and the automatic one 3 s after focus) also sets the standing
+  origin to the current head position. Log: "RECENTER head start point (...) -> (...)". RigB's null driver headset sits at 0,0,0
+  so only the log is checked here; Quest check is Steve's.
+- Quest 3 menu "tilts with the headset": Picture Auto picks Steady on Virtual Desktop, and Steady was a 2D SpriteBatch
+  sprite (position, size and roll right, no perspective), so it looked like it turned with the head. Fix: DirectXTK12
+  BasicEffect (texture) + PrimitiveBatch quad with the four stage-space corners through each eye's view-projection
+  (glm column-vector matrix memory = DirectXMath row-vector layout). Flat sprite kept as fallback. Log "(Steady, 3D)".
+  RigB: same size and place as the old sprite facing forward (1071x686 vs 1072x687 px); menu anchor turned -20 degrees
+  (lab headyaw now also turns the menu anchor) gives a true trapezoid, near edge 842 px, far edge 764 px, in both eyes
+  (evidence 2026-11-30 steady3d_yaw.jpg).
+- Bug since build 17: settings load after the VR start pick, so a saved Picture of Steady or Panel was ignored until changed.
+  apply_picture() now runs after the settings load.
+- Build 22 dinput8 sha256 72a5d2f67c03871e2a6a6054a0dbbe5ab70bede01f19b2c55f02f0da276579e0, menu VERSION v1.0.1.

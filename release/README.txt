@@ -1,5 +1,5 @@
-STREET FIGHTER 6 VR  v1.0
-=========================
+STREET FIGHTER 6 VR  v1.0.1
+===========================
 
 Play Street Fighter 6 offline in your VR headset: full 3D (both eyes drawn from the same moment), the HUD fixed
 in the room, fights at the game's normal 60 frames a second while your headset runs at its own rate.
@@ -53,7 +53,7 @@ Move: D-pad. Change: D-pad left/right. Select: A. Close: B. Tabs: LB / RB.
 Every change is saved at once. The bottom of the menu explains the selected row.
 
 GENERAL
-  Recenter            Puts the view, HUD and menu in front of you (your headset's own recenter works too).
+  Recenter            Puts the view, HUD and menu in front of you, at your head's height (use it if the room looks too high or low).
   Fighter size        30% to 400%. 100% is life size; higher makes everything bigger, lower is a tabletop arena.
   Fight camera        Follow (as on a monitor) or Steady (ignores small pans and zooms; cuts still happen).
   Smooth motion       Predict (default), Blend or Off: how the fighters are drawn between the game's 60 frames.

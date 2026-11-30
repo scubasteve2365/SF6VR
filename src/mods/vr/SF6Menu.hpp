@@ -35,7 +35,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "v1.0";
+inline constexpr const char* VERSION = "v1.0.1";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -195,6 +195,7 @@ struct Menu {
         s.load();
         resolution_now = s.resolution_pct;
         apply_smooth();
+        apply_picture(); // v1.0.1: a saved Steady or Panel was ignored until changed (settings load after the VR start pick)
         spdlog::info("[SF6VR] VERSION SF6 VR {}", VERSION);
         spdlog::info("[SF6VR] MENU settings loaded from {}: resolution {}%, HUD {}, smooth motion {}", Settings::path().string(), s.resolution_pct, s.hud_mode == 0 ? "Fixed" : "Follows head", s.smooth_motion == 0 ? "off" : s.smooth_motion == 2 ? "Blend" : "Predict");
     }
@@ -279,7 +280,7 @@ struct Menu {
         };
         if (t == 0) { // GENERAL
             r.push_back({"Recenter", Button, []() { return std::string{"Press A"}; }, [this](int) { recenter("menu"); },
-                []() { return std::string{"Puts the view, the HUD and this menu back in front of you. The headset's own recenter does the same."}; }});
+                []() { return std::string{"Puts the view, the HUD and this menu back in front of you, at your head's height. Use it if the room looks too high or too low."}; }});
             value_row("Fighter size", s.world_scale, 0.1f, 0.3f, 4.0f, pct, "fighter size",
                 "How big the fighters and the stage look to you. 100% is life size. Higher makes everything bigger; lower makes a tabletop arena. It changes the distance between your eyes in the game, so it is comfortable at any size.");
             choice("Fight camera", [this]() { return std::string{s.fight_camera == 1 ? "Steady" : "Follow"}; },
