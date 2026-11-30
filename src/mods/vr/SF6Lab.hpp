@@ -361,6 +361,16 @@ struct Lab {
     }
 
     void poll_commands() {
+        // Release 1.0: lab commands are off unless reframework\data\sf6vr_lab_enable.txt exists (RigB only; players never have it).
+        static const bool s_lab_enabled = [] {
+            std::error_code e{};
+            const bool on = std::filesystem::exists(data_dir() / "sf6vr_lab_enable.txt", e);
+            spdlog::info("[SF6VR] LAB commands {}", on ? "ENABLED (sf6vr_lab_enable.txt present)" : "off (release default)");
+            return on;
+        }();
+        if (!s_lab_enabled) {
+            return;
+        }
         const auto path = data_dir() / "sf6vr_cmd.txt";
         std::error_code ec{};
         if (!std::filesystem::exists(path, ec) || std::filesystem::file_size(path, ec) == 0) {

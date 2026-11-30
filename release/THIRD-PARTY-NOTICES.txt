@@ -1,0 +1,20 @@
+Street Fighter 6 VR - third-party notices
+=========================================
+
+Street Fighter 6 VR (dinput8.dll) is MIT licensed (c) scubasteve2365 and contains:
+
+1. REFramework
+   Copyright (c) 2019 praydog. MIT License. https://github.com/praydog/REFramework
+   Full text: licences\REFramework_LICENSE.txt
+   REFramework itself bundles further open-source components (Dear ImGui, spdlog, Lua, sol2, MinHook, glm,
+   bddisasm, and others) under their own permissive licences; see the REFramework repository.
+
+2. Barlow Semi Condensed (menu font, embedded)
+   Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow).
+   SIL Open Font License 1.1. Full text: licences\Barlow_OFL.txt
+
+openxr_loader.dll is the Khronos OpenXR loader, as shipped with REFramework's VR builds.
+   Copyright The Khronos Group Inc. Apache License 2.0.
+   Full texts: licences\OpenXR-SDK_LICENSE.txt and licences\Apache-2.0.txt
+
+No files from Street Fighter 6 are included. The mod reads the game's data only from your own installation.

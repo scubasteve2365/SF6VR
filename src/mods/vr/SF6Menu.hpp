@@ -35,7 +35,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "build 18";
+inline constexpr const char* VERSION = "v1.0";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -195,6 +195,7 @@ struct Menu {
         s.load();
         resolution_now = s.resolution_pct;
         apply_smooth();
+        spdlog::info("[SF6VR] VERSION SF6 VR {}", VERSION);
         spdlog::info("[SF6VR] MENU settings loaded from {}: resolution {}%, HUD {}, smooth motion {}", Settings::path().string(), s.resolution_pct, s.hud_mode == 0 ? "Fixed" : "Follows head", s.smooth_motion == 0 ? "off" : s.smooth_motion == 2 ? "Blend" : "Predict");
     }
 
