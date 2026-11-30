@@ -22,8 +22,7 @@
 
 - **v1.0 candidate on RigA as build 19** (dinput8 sha256 8751dd4816d1312016013f1d50c4b4491ff6c1610194e9671e49527989482205): build 18 + lab commands off unless
   reframework\data\sf6vr_lab_enable.txt exists (RigB has it) + VERSION v1.0 in the menu and log.
-- Release folder: C:\VRLab\games\SF6VR
-elease\SF6VR (bat + PowerShell worker, README.txt, THIRD-PARTY-NOTICES.txt, files\,
+- Release folder: C:\VRLab\games\SF6VR\release\SF6VR (bat + PowerShell worker, README.txt, THIRD-PARTY-NOTICES.txt, files\,
   licences\); scripts and texts also in the mod repo under release\. Menu pictures: release\menu_pictures\menu_*.png.
 - Tested on RigB: install finds the game through Steam, backs up non-mod files, checks SHA-256, removes the downloaded mark
   (zip extracted to a path with an apostrophe, brackets and an ampersand, files marked as downloaded); uninstall restores the
