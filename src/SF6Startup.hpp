@@ -16,8 +16,6 @@
 #include <cmath>
 #include <vector>
 
-#define XR_USE_PLATFORM_WIN32
-#include <openxr/openxr.h>
 
 namespace sf6vr {
 
@@ -26,51 +24,98 @@ inline std::string& startup_log() {
     return s;
 }
 
-// The eye size REFramework will render: the runtime's recommended size times VR_OpenXRResolutionScale. Asked from the
-// runtime once at startup with a throwaway OpenXR instance (no session), because the game reads config.ini before
-// REFramework's own OpenXR start. Returns false when no runtime answers.
-inline bool query_eye_size(const std::filesystem::path& dir, uint32_t& w, uint32_t& h, std::string& note) {
-    XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO};
-    strcpy_s(ci.applicationInfo.applicationName, "SF6VR eye size");
-    ci.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 0);
-    XrInstance inst{XR_NULL_HANDLE};
-    auto r = xrCreateInstance(&ci, &inst);
-    if (XR_FAILED(r)) {
-        note = "xrCreateInstance " + std::to_string((int)r);
-        return false;
+inline std::string& eyesize_note() {
+    static std::string s{};
+    return s;
+}
+
+inline std::filesystem::path eyesize_cache(const std::filesystem::path& dir);
+
+// v1.0 build 21: the eye size REFramework will render, asked before the game reads config.ini so the first VR launch is
+// already full size (no "restart once"). sf6vr_eyesize.exe asks the OpenXR runtime in its own process (build 2 did this
+// inside the game and hung it on RigA); the mod waits at most 20 s, then stops it and keeps the last saved size.
+// Called from DllMain, so the game cannot read config.ini first. Writes reframework\data\sf6vr_eyesize.txt.
+inline void refresh_eye_size() {
+    wchar_t exe_path[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exe_path, MAX_PATH);
+    const auto dir = std::filesystem::path{exe_path}.parent_path();
+    if (std::wstring{exe_path}.find(L"StreetFighter6") == std::wstring::npos || getenv("SF6VR_LAB_SKIP_EYESIZE") != nullptr) {
+        return;
     }
-    XrSystemGetInfo gi{XR_TYPE_SYSTEM_GET_INFO};
-    gi.formFactor = XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY;
-    XrSystemId sys{};
-    r = xrGetSystem(inst, &gi, &sys);
-    uint32_t n = 0;
-    std::vector<XrViewConfigurationView> views{};
-    if (XR_SUCCEEDED(r)) {
-        r = xrEnumerateViewConfigurationViews(inst, sys, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 0, &n, nullptr);
-        if (XR_SUCCEEDED(r) && n > 0) {
-            views.resize(n, {XR_TYPE_VIEW_CONFIGURATION_VIEW});
-            r = xrEnumerateViewConfigurationViews(inst, sys, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, n, &n, views.data());
+    std::error_code ec{};
+    const auto helper = dir / "sf6vr_eyesize.exe";
+    if (!std::filesystem::exists(dir / "openxr_loader.dll", ec) || !std::filesystem::exists(helper, ec)) {
+        eyesize_note() = "EYEASK helper or openxr_loader.dll missing: using the last saved eye size";
+        return;
+    }
+    const auto out = dir / "reframework" / "data" / "sf6vr_eyesize_ask.txt";
+    std::filesystem::create_directories(out.parent_path(), ec);
+    uint32_t old_w = 0, old_h = 0;
+    {
+        std::ifstream c{eyesize_cache(dir)};
+        c >> old_w >> old_h;
+    }
+    // Time limit: 20 s when no size is saved (first VR launch), 6 s otherwise (the saved size is almost always right).
+    // SteamVR refuses new instances for about 25 s after an app closes (RigB 2026-11-30: first refusal took 20 s, later
+    // ones 0.15 s), so the helper is asked again every second until the limit.
+    const uint64_t budget = (old_w > 0 && old_h > 0) ? 6000 : 20000;
+    const auto t0 = GetTickCount64();
+    DWORD rc = 999;
+    int tries = 0;
+    while (rc != 0) {
+        const auto used = GetTickCount64() - t0;
+        if (used + 200 >= budget) {
+            break;
+        }
+        ++tries;
+        std::filesystem::remove(out, ec);
+        std::wstring cmd = L"\"" + helper.wstring() + L"\" \"" + out.wstring() + L"\"";
+        STARTUPINFOW si{sizeof(si)};
+        PROCESS_INFORMATION pi{};
+        if (!CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr, dir.c_str(), &si, &pi)) {
+            eyesize_note() = "EYEASK helper did not start (" + std::to_string(GetLastError()) + "): using the last saved eye size";
+            return;
+        }
+        if (WaitForSingleObject(pi.hProcess, (DWORD)(budget - used)) == WAIT_TIMEOUT) {
+            TerminateProcess(pi.hProcess, 1);
+            WaitForSingleObject(pi.hProcess, 2000);
+            rc = 998;
+        } else {
+            GetExitCodeProcess(pi.hProcess, &rc);
+        }
+        CloseHandle(pi.hThread);
+        CloseHandle(pi.hProcess);
+        if (rc != 0) {
+            Sleep(1000);
         }
     }
-    xrDestroyInstance(inst);
-    if (XR_FAILED(r) || views.empty()) {
-        note = "no headset view sizes (" + std::to_string((int)r) + ")";
-        return false;
+    const auto ms = std::to_string(GetTickCount64() - t0);
+    uint32_t rw = 0, rh = 0;
+    {
+        std::ifstream f{out};
+        f >> rw >> rh;
+    }
+    if (rc != 0 || rw == 0 || rh == 0) {
+        eyesize_note() = std::string{"EYEASK no answer from the headset ("} + (rc == 998 ? "stopped at the time limit" : "code " + std::to_string(rc)) +
+            ", " + ms + " ms, " + std::to_string(tries) + " tries): using the last saved eye size";
+        return;
     }
     float scale = 1.0f;
-    std::ifstream fw{dir / "re2_fw_config.txt"};
-    std::string line{};
-    while (std::getline(fw, line)) {
-        if (line.rfind("VR_OpenXRResolutionScale=", 0) == 0) {
-            scale = std::stof(line.substr(25));
+    {
+        std::ifstream fw{dir / "re2_fw_config.txt"};
+        std::string line{};
+        while (std::getline(fw, line)) {
+            if (line.rfind("VR_OpenXRResolutionScale=", 0) == 0) {
+                try { scale = std::stof(line.substr(25)); } catch (...) {}
+            }
         }
     }
     // same rounding as REFramework (OpenXR::get_width/height: (uint32_t)(recommended * scale))
-    w = (uint32_t)((float)views[0].recommendedImageRectWidth * scale);
-    h = (uint32_t)((float)views[0].recommendedImageRectHeight * scale);
-    note = std::to_string(views[0].recommendedImageRectWidth) + "x" + std::to_string(views[0].recommendedImageRectHeight) +
-        " recommended, Resolution " + std::to_string(scale);
-    return w > 0 && h > 0;
+    const auto w = (uint32_t)((float)rw * scale);
+    const auto h = (uint32_t)((float)rh * scale);
+    std::ofstream{eyesize_cache(dir)} << w << " " << h << "\n";
+    eyesize_note() = "EYEASK headset " + std::to_string(rw) + "x" + std::to_string(rh) + " x Resolution " + std::to_string(scale) +
+        " = " + std::to_string(w) + "x" + std::to_string(h) + " (" + ms + " ms, " + std::to_string(tries) + " tries)";
 }
 
 // Insert opens the SF6VR menu (Steve 2026-11-25), so REFramework's own menu moves to F2 when it is still on Insert (45).
@@ -167,14 +212,18 @@ inline void force_windowed_mode() {
 
     const auto cfg = dir / "config.ini";
     std::ifstream in{cfg, std::ios::binary};
+    std::string text{};
+    std::string first_note{};
     if (!in) {
-        startup_log() = "WINDOWMODE config.ini not found (first start?): the game makes it; windowed is set next start";
-        return;
+        // first start of the game on this PC: the game makes config.ini; start it with the two lines VR needs
+        text = "[RenderConfig]\r\nWindowMode=Normal\r\n";
+        first_note = "config.ini not found (first start of the game): made with WindowMode=Normal; ";
+    } else {
+        std::stringstream ss{};
+        ss << in.rdbuf();
+        in.close();
+        text = ss.str();
     }
-    std::stringstream ss{};
-    ss << in.rdbuf();
-    in.close();
-    auto text = ss.str();
 
     const auto pos = text.find("WindowMode=");
     if (pos == std::string::npos) {
@@ -210,15 +259,16 @@ inline void force_windowed_mode() {
         msg += "; EYESIZE from the last VR start " + std::to_string(cw) + "x" + std::to_string(ch) + ": " + set_window_resolution(text, cw, ch);
         std::ofstream{cfg, std::ios::binary | std::ios::trunc} << text;
     }
+    // Build 21: refresh_eye_size() (DllMain) has already put the headset's answer in the cache when the headset answered.
     // Build 3: no OpenXR call here any more. On Steve's RigA (build 2, 2026-11-27) the game never opened its window and the mod's
     // log was never created: the startup thread was stuck in the runtime query (OpenXR loader and SteamVR loading DLLs while the
     // game starts). The eye size now comes only from the last VR start; VR.cpp writes it, and config.ini, once OpenXR is running.
     if (cw == 0 || ch == 0) {
-        msg += "; EYESIZE no eye size saved yet (first VR start with this mod): set once VR runs, full picture from the next start";
+        msg += "; EYESIZE no eye size saved and no answer from the headset: set once VR runs, full picture from the next start";
     }
 
     std::ofstream out{cfg, std::ios::binary | std::ios::trunc};
     out << text;
-    startup_log() = msg + "; " + move_reframework_menu_key(dir);
+    startup_log() = first_note + msg + "; " + move_reframework_menu_key(dir) + (eyesize_note().empty() ? "" : "; " + eyesize_note());
 }
 }

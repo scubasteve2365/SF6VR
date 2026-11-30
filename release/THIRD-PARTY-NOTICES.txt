@@ -13,6 +13,8 @@ Street Fighter 6 VR (dinput8.dll) is MIT licensed (c) scubasteve2365 and contain
    Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow).
    SIL Open Font License 1.1. Full text: licences\Barlow_OFL.txt
 
+sf6vr_eyesize.exe is part of the mod (MIT, scubasteve2365) and uses the OpenXR headers (Apache License 2.0).
+
 openxr_loader.dll is the Khronos OpenXR loader, as shipped with REFramework's VR builds.
    Copyright The Khronos Group Inc. Apache License 2.0.
    Full texts: licences\OpenXR-SDK_LICENSE.txt and licences\Apache-2.0.txt

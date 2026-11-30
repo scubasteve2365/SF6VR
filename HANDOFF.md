@@ -14,9 +14,16 @@
 
 ### Release prep (2026-11-30)
 
+- **Build 21 = v1.0 candidate 3** (dinput8 sha256 343fa3d5..., sf6vr_eyesize.exe f8d2f819...): no restart on the first VR launch.
+  The mod starts sf6vr_eyesize.exe from DllMain to ask the headset for the eye size before the game reads config.ini (own
+  process, 20 s limit with no saved size, 6 s with one). Also fixes a headset switch (Pimax to Quest) the same launch. A
+  missing config.ini is now made with WindowMode=Normal. The installer copies the helper too. RigB tests: RE_NOTES 2026-11-30
+  "first launch without a restart". The "restart once" menu notice stays as the fallback when the headset does not answer.
+
 - **v1.0 candidate on RigA as build 19** (dinput8 sha256 8751dd4816d1312016013f1d50c4b4491ff6c1610194e9671e49527989482205): build 18 + lab commands off unless
   reframework\data\sf6vr_lab_enable.txt exists (RigB has it) + VERSION v1.0 in the menu and log.
-- Release folder: C:\VRLab\games\SF6VRelease\SF6VR (bat + PowerShell worker, README.txt, THIRD-PARTY-NOTICES.txt, files\,
+- Release folder: C:\VRLab\games\SF6VR
+elease\SF6VR (bat + PowerShell worker, README.txt, THIRD-PARTY-NOTICES.txt, files\,
   licences\); scripts and texts also in the mod repo under release\. Menu pictures: release\menu_pictures\menu_*.png.
 - Tested on RigB: install finds the game through Steam, backs up non-mod files, checks SHA-256, removes the downloaded mark
   (zip extracted to a path with an apostrophe, brackets and an ampersand, files marked as downloaded); uninstall restores the

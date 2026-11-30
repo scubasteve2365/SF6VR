@@ -149,6 +149,7 @@ BOOL APIENTRY DllMain(HANDLE handle, DWORD reason, LPVOID reserved) {
         IntegrityCheckBypass::hook_rtl_exit_user_process();
         IntegrityCheckBypass::hook_crt_exit();
 
+        sf6vr::refresh_eye_size(); // SF6VR: ask the headset for the eye size before the game reads config.ini (own process, 20 s limit)
         CreateThread(nullptr, 0, (LPTHREAD_START_ROUTINE)startup_thread, handle, 0, nullptr);
     }
 

@@ -27,13 +27,16 @@ INSTALL
 1. Extract the whole zip anywhere (for example your Downloads folder).
 2. Double-click SF6VR_install.bat and type 1.
    It finds Street Fighter 6 through Steam, backs up any file it replaces, copies the mod's files and checks them.
-   Windows Defender or your antivirus may flag dinput8.dll (all REFramework mods use that name). Only allow it if
+   Windows Defender or your antivirus may flag dinput8.dll (all REFramework mods use that name) or
+   sf6vr_eyesize.exe (a small helper the mod starts to ask your headset for its picture size). Only allow them if
    you downloaded the mod from github.com/scubasteve2365.
 3. Start SteamVR (Pimax and other SteamVR headsets) or Virtual Desktop (Quest) and wait until it is ready.
 4. Launch Street Fighter 6 from Steam.
 
-The first start sets the game's window to your headset's picture size. If the menu then asks you to restart
-the game once, do that: it is a one-time step.
+When the game starts, the mod asks your headset for its picture size (a second or two) and sets the game to it,
+so the first start is already full size. If the headset is not ready yet, the mod uses the size from your last
+VR start; only if it has none (or you changed headsets and SteamVR was not ready) will the menu ask you to
+restart the game once.
 
 UNINSTALL: run SF6VR_install.bat and type 2. It removes the mod's files, puts back anything it replaced, and
 offers to put the game's graphics and window settings back to how they were.

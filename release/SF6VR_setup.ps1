@@ -9,7 +9,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $AppId = '1364780'
 $Exe = 'StreetFighter6.exe'
-$Files = @('dinput8.dll', 'openxr_loader.dll')
+$Files = @('dinput8.dll', 'openxr_loader.dll', 'sf6vr_eyesize.exe')
 $BackupDir = 'SF6VR_backup'
 $Marker = 'SF6VR_installed.txt'
 
