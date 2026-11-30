@@ -12,6 +12,8 @@ WHAT YOU NEED
 -------------
 - Street Fighter 6 on Steam (Windows).
 - A PC VR headset with SteamVR (for example Pimax, Index, Vive) or a Quest with Virtual Desktop.
+  Tested on a Pimax through SteamVR. Not yet tested on Quest 3 through Virtual Desktop: it should work, but
+  please report how it goes.
 - A gamepad. Xbox pads are the reference; the game's own pad support is used. No motion controls.
 - The Microsoft Visual C++ runtime (x64). The installer checks and offers the download.
 
