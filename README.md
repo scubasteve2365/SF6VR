@@ -1,74 +1,63 @@
-# REFramework [![Build status](https://github.com/praydog/reframework/actions/workflows/dev-release.yml/badge.svg)](https://github.com/praydog/REFramework-nightly/releases)
-A mod framework, scripting platform, and modding tool for RE Engine games. Inspired by and uses code from [Kanan](https://github.com/cursey/kanan-new)
+# Street Fighter 6 VR
 
-## Installation
-The last stable build can be downloaded from the [Releases](https://github.com/praydog/REFramework/releases) page.
+Play Street Fighter 6 offline in your VR headset: full 3D (both eyes drawn from the same moment), the HUD fixed in the room, and fights at the game's normal 60 frames a second while your headset runs at its own rate.
 
-For newer builds, check out the [Nightly Developer Builds](https://github.com/praydog/REFramework-nightly/releases)
+**[Download the latest release](https://github.com/scubasteve2365/SF6VR/releases/latest)** · [Support the mod](https://buymeacoffee.com/scubasteve2365)
 
-### Non-VR
-* Extract only the `dinput8.dll` from the zip file into your game folder.
+> Tested on a Pimax through SteamVR. **Not yet tested on Quest 3 through Virtual Desktop**: it should work, but please report how it goes.
 
-### VR
-* Install SteamVR (unless you're using OpenXR on a supported headset)
-* Extract the whole zip file into your corresponding game folder.
+## What you need
 
-[VR Troubleshooting/FAQ](https://github.com/praydog/REFramework/wiki/VR-Troubleshooting)
+- Street Fighter 6 on Steam (Windows).
+- A PC VR headset with SteamVR (for example Pimax, Index, Vive) or a Quest with Virtual Desktop.
+- A gamepad. Xbox pads are the reference. No motion controls.
+- The Microsoft Visual C++ runtime (x64). The installer checks for it and offers the download.
 
-### Proton/Linux
-Add the launch option `WINEDLLOVERRIDES="dinput8.dll=n,b" %command%` to your game through Steam's properties after extraction.
+## Offline only
 
-Example game folder: G:\SteamLibrary\steamapps\common\RESIDENT EVIL 2 BIOHAZARD RE2
+The mod blocks the game's online features while it is installed. Capcom treats mods online as cheating. Uninstall the mod (run the installer, choose 2) before you play online.
 
-Supports both DirectX 11 and DirectX 12.
+## Install
 
-## Included Mods
-* Lua Scripting API & Plugin System (All games, check out the [Wiki](https://refdocs.praydog.com))
-* VR
-  * Generic 6DOF VR support for all games
-  * Motion controls for RE2/RE3/RE7/RE8
-* First Person (RE2, RE3)
-* Manual Flashlight (RE2, RE3, RE8)
-* Free Camera (All games)
-* Scene Timescale (All games)
-* FOV Slider (All games)
-* Vignette Disabler (All games)
-* Ultrawide/Aspect Ratio fixes (All games)
-* GUI Hider/Disabler (All games)
+1. Download `SF6VR_v1.0.zip` from the [releases page](https://github.com/scubasteve2365/SF6VR/releases/latest) and extract the whole zip anywhere.
+2. Double-click `SF6VR_install.bat` and type `1`. It finds Street Fighter 6 through Steam, backs up any file it replaces, copies the mod's files and checks them.
+3. Start SteamVR (Pimax and other SteamVR headsets) or Virtual Desktop (Quest) and wait until it is ready.
+4. Launch Street Fighter 6 from Steam.
 
-## Included Fixes
-* RE8 Startup Crash
-* RE8 Stutters (killing enemies, taking damage, etc...)
-* MHRise/RE8 crashes related to third party DLLs
+Windows Defender or your antivirus may flag `dinput8.dll` (all REFramework mods use that name) or `sf6vr_eyesize.exe` (a small helper the mod starts to ask your headset for its picture size). Only allow them if you downloaded the mod from this page.
 
-## Included Tools (Developer Mode)
-* Game Objects Display
-* Object Explorer
+**Uninstall:** run `SF6VR_install.bat` and type `2`. It removes the mod's files, puts back anything it replaced, and offers to put the game's graphics and window settings back.
 
-## Supported Games
-* Resident Evil 2
-* Resident Evil 3
-* Resident Evil 4
-* Resident Evil 7
-* Resident Evil Village
-* Resident Evil Requiem
-* Devil May Cry 5
-* Street Fighter 6
-* Monster Hunter Rise
-* Monster Hunter Wilds
-* Monster Hunter Stories 3
-* Dragon's Dogma 2
-* Dead Rising Deluxe Remaster
-* Ghosts 'n Goblins Resurrection
-* Apollo Justice: Ace Attorney Trilogy
-* Kunitsu-Gami: Path of the Goddess
-* Onimusha 2: Samurai's Destiny
-* Onimusha: Way of the Sword
-* Mega Man Star Force Legacy Collection
+## The mod menu
 
-## Thanks
-[SkacikPL](https://github.com/SkacikPL) for originally creating the Manual Flashlight mod.
+Open or close: hold both thumbsticks in for half a second, or press Insert. Move with the D-pad, change with D-pad left/right, select with A, close with B, switch tabs with LB / RB. Every change is saved at once.
 
-[cursey](https://github.com/cursey/) for helping develop the VR component and the scripting system.
+| Tab | Settings |
+|---|---|
+| General | Recenter, Fighter size (30 to 400 %), Fight camera (Follow or Steady), Smooth motion |
+| Graphics | Resolution, Screen filter, Screen shake, Letterbox, Picture, Load VR baseline, Load best VR performance |
+| HUD | Fixed or follows head, size and placement |
+| Mod menu | Click volume, size and placement |
+| Developer | Snapshot of both eyes for bug reports |
 
-[The Hitchhiker](https://github.com/youwereeatenbyalid/) and [alphaZomega](https://github.com/alphazolam) for the great help stress testing, creating scripts for the scripting system, and helpful suggestions.
+The full list with explanations is in `README.txt` inside the zip.
+
+## Known issues
+
+- Leaves on some stages (for example the cherry trees on Genbu Temple) shimmer between the eyes.
+- Some background props have low resolution textures; they are like that in the game.
+- World Tour has not been tuned for VR yet. Battle Hub is online, so it is blocked.
+
+## Reporting a problem
+
+Open an issue with `re2_framework_log.txt` from the game folder, your headset, and what you did.
+
+## Credits and licences
+
+Street Fighter 6 VR by scubasteve2365, MIT licence.
+
+Built on [REFramework](https://github.com/praydog/REFramework) by praydog (MIT). This repository is a fork of REFramework; its original README is in [README_REFramework.md](README_REFramework.md).
+
+Menu font: Barlow Semi Condensed by The Barlow Project Authors (SIL Open Font License 1.1). OpenXR loader by the Khronos Group (Apache License 2.0).
+
+Street Fighter 6 is a trademark of Capcom. This mod is not made or endorsed by Capcom.
