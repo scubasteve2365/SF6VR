@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/SF6VR.png" alt="Street Fighter 6 VR cover art" width="600"></p>
+
 # Street Fighter 6 VR
 
 Play Street Fighter 6 offline in your VR headset: full 3D (both eyes drawn from the same moment), the HUD fixed in the room, and fights at the game's normal 60 frames a second while your headset runs at its own rate.
@@ -41,6 +43,14 @@ Open or close: hold both thumbsticks in for half a second, or press Insert. Move
 | Developer | Snapshot of both eyes for bug reports |
 
 The full list with explanations is in `README.txt` inside the zip.
+
+<p align="center">
+  <img src="docs/menu_general.png" alt="General tab" width="380">
+  <img src="docs/menu_graphics.png" alt="Graphics tab" width="380">
+  <img src="docs/menu_hud.png" alt="HUD tab" width="380">
+  <img src="docs/menu_modmenu.png" alt="Mod menu tab" width="380">
+  <img src="docs/menu_developer.png" alt="Developer tab" width="380">
+</p>
 
 ## Known issues
 
