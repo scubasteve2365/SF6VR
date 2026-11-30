@@ -337,6 +337,8 @@ struct Smooth {
     // Lab "meshdiff N" (build 15, leaf flicker): for N ticks, copy the first 0x600 bytes of every kept mesh after the tick's first
     // BeginRendering and compare them after the second (before the eye sync writes back); log which offsets differ, and in how
     // many meshes. Read only. Finds per-pass fields other than +0x2bc/+0x2c0.
+    std::atomic<int> alpha_test{-1}; // lab "alphatest n": -1 leave the game alone
+    uint64_t alpha_set{0};
     std::atomic<int> mesh_diff{0};
     std::vector<std::array<uint8_t, 0x600>> diff_copy{};
     std::map<uint32_t, uint32_t> diff_hist{};
@@ -369,6 +371,14 @@ struct Smooth {
                 auto ns = go != nullptr ? name_m->call<::SystemString*>(ctx, go) : nullptr;
                 const auto name = ns != nullptr ? utility::re_string::get_string(ns) : std::string{};
                 if (eye_fix.load() == 5 || name.rfind("esf", 0) == 0) meshes.push_back({(uintptr_t)c, 0});
+                // lab "alphatest n" (leaf flicker): 1 = every mesh, 2 = meshes named *tree* get set_ForceAlphaTest(true); 0 = false
+                if (const int at = alpha_test.load(); at >= 0) {
+                    static auto fat = mesh_t->get_method("set_ForceAlphaTest");
+                    if (fat != nullptr && (at != 2 || name.find("tree") != std::string::npos)) {
+                        fat->call<void*>(ctx, c, at != 0);
+                        ++alpha_set;
+                    }
+                }
             }
         }
         static size_t s_last = 999999;

@@ -628,6 +628,34 @@ void VR::on_scene_layer_update(sdk::renderer::layer::Scene* layer, void* render_
         return;
     }
 
+    // SF6VR lab "scenediff N" (leaf flicker): read only. For N left/right pairs, copy 0x800 bytes of the scene layer's SceneInfo
+    // after the left eye's update and compare after the right eye's; log offsets that differ beyond the 7 matrices (0x1c0),
+    // with both values as int and float. Looks for a frame index / jitter / noise seed that differs per eye.
+    if (auto& lab = sf6lab::Lab::get(); lab.scene_diff.load() > 0) {
+        static std::unordered_map<uintptr_t, std::array<uint8_t, 0x800>> s_left{};
+        auto si = layer->get_scene_info();
+        if (si != nullptr) {
+            const bool left = (m_frame_count % 2) == m_left_eye_interval;
+            auto key = (uintptr_t)si;
+            if (left) {
+                memcpy(s_left[key].data(), (void*)si, 0x800);
+            } else if (auto it = s_left.find(key); it != s_left.end()) {
+                std::string out{};
+                int shown = 0;
+                for (uint32_t o = 0x1c0; o < 0x800 && shown < 40; o += 4) {
+                    const auto a = *(uint32_t*)(it->second.data() + o);
+                    const auto b = *(uint32_t*)((uint8_t*)si + o);
+                    if (a != b && *(float*)&a != -*(float*)&b) { // skip the mirrored eye-offset values of the matrices
+                        out += fmt::format(" +{:x}:{}/{}({:.4g}/{:.4g})", o, a, b, *(float*)&a, *(float*)&b);
+                        ++shown;
+                    }
+                }
+                spdlog::info("[SF6LAB] SCENEDIFF layer {:x} frame {}:{}", key, m_frame_count, out);
+                --lab.scene_diff;
+            }
+        }
+    }
+
     if (m_disable_temporal_fix) {
         return;
     }
@@ -4012,6 +4040,7 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 if (const int c = lab.cmd_meshdiff.exchange(-1); c >= 0) { sm.mesh_diff = c; }
                 if (const int c = lab.cmd_syncx.exchange(-1); c >= 0) { sm.sync_extra = c; }
                 if (const int c = lab.cmd_menu.exchange(-1); c >= 0) { sf6vr::Menu::get().set_open(c == 1, "lab command"); }
+                if (const int c = lab.cmd_alphatest.exchange(-99); c != -99) { sm.alpha_test = c; }
                 if (const int c = lab.cmd_menunav.exchange(-1); c >= 0) { sf6vr::Menu::get().lab_nav(c); }
                 sm.on_tick_start();
                 if (const int c = lab.cmd_altlift.exchange(-1); c >= 0) { sm.alt_lift = (c != 0); sm.alt_root = (c == 2 || c == 4 || c == 5); sm.alt_mod3 = (c == 3 || c == 4); sm.alt_ramp = (c == 5); }

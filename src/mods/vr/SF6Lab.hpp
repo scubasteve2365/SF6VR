@@ -92,6 +92,7 @@ struct Lab {
     std::atomic<float> head_yaw{0.0f}, head_pitch{0.0f}; // lab "headyaw <deg> [pitch]": fake head turn on RigB (null driver headset does not move)
     std::atomic<int> gui_mat_log{0}; // lab "guimat <n>": log the next n world GUI plane placements
     std::atomic<bool> taa_on{true}; // lab "taa 0|1": SF6 forces TAA on (build 10); 0 forces it off for A/B tests
+    std::atomic<int> scene_diff{0}; // lab "scenediff N" (read only, leaf flicker)
     std::atomic<float> gui_zscale{0.001f}; // lab "hudz <f>": depth scale of world GUI planes; build 10 default 0.001 (Steve's issue 2: SF6 HUD parts are tilted 50/37 degrees in 3D for the flat GUI's own perspective; flattened they draw level as on the monitor). "hudz 1" = build 9
     std::atomic<bool> proj_primary_only{true}; // lab "projall 1" = praydog's original (every camera gets the headset projection) // lab "caminfo" // lab "jobdump": log the EntityRenderer job structs (read only)
     std::atomic<bool> layer_all{false};
@@ -107,7 +108,7 @@ struct Lab {
         for (auto& x : chain_skip) { if (x == n) return true; }
         return false;
     }
-    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}, cmd_eyefix{-1}, cmd_eyelog{-1}, cmd_meshdiff{-1}, cmd_syncx{-1}, cmd_menu{-1}, cmd_menunav{-1}; // lab "menu 0|1", "menunav 0..5" (up down left right tab A): drive the mod menu without keys // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
+    std::atomic<int> cmd_smooth{-1}, cmd_fill{-1}, cmd_smode{-1}, cmd_altlift{-1}, cmd_redirty{-1}, cmd_eyefix{-1}, cmd_eyelog{-1}, cmd_meshdiff{-1}, cmd_syncx{-1}, cmd_menu{-1}, cmd_menunav{-1}, cmd_alphatest{-99}; // lab "menu 0|1", "menunav 0..5" (up down left right tab A): drive the mod menu without keys // lab "smooth 0/1", "smoothfill 0/1", applied in VR.cpp
     float headset_hz{0.0f};      // highest steady rate seen (a lower report is usually smoothing)
 
     // Called each tick with the runtime's display period in ns (0 = VR not running).
@@ -431,6 +432,12 @@ struct Lab {
                 spdlog::info("[SF6LAB] cmd rfdec {}", rf_dec.load());
             } else if (l.rfind("eyefix ", 0) == 0) {
                 cmd_eyefix = std::stoi(l.substr(7));
+            } else if (l.rfind("scenediff ", 0) == 0) {
+                scene_diff = std::stoi(l.substr(10));
+                spdlog::info("[SF6LAB] cmd scenediff {}", scene_diff.load());
+            } else if (l.rfind("alphatest ", 0) == 0) {
+                cmd_alphatest = std::stoi(l.substr(10));
+                spdlog::info("[SF6LAB] cmd alphatest {}", cmd_alphatest.load());
             } else if (l.rfind("menunav ", 0) == 0) {
                 cmd_menunav = std::stoi(l.substr(8));
             } else if (l.rfind("menu ", 0) == 0) {
