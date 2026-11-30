@@ -29,7 +29,9 @@ INSTALL
    It finds Street Fighter 6 through Steam, backs up any file it replaces, copies the mod's files and checks them.
    Windows Defender or your antivirus may flag dinput8.dll (all REFramework mods use that name) or
    sf6vr_eyesize.exe (a small helper the mod starts to ask your headset for its picture size). Only allow them if
-   you downloaded the mod from github.com/scubasteve2365.
+   you downloaded the mod from github.com/scubasteve2365. If you would rather not keep sf6vr_eyesize.exe, delete it:
+   the mod still works, but the very first VR start (and the first start after you change headsets) will ask you to
+   restart the game once.
 3. Start SteamVR (Pimax and other SteamVR headsets) or Virtual Desktop (Quest) and wait until it is ready.
 4. Launch Street Fighter 6 from Steam.
 
