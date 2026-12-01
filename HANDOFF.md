@@ -12,6 +12,13 @@
   60-tick fight pacing); fixed foveated rendering skipped (SF6 is CPU limited: graphics settings gained about 2 % on RigB).
   Next: release prep (RELEASE.md). Leaf flicker parked (RE_NOTES 2026-11-30).
 
+### v1.0.3 attempt (2026-12-01 night): nothing to win in the mod's per-eye code
+
+- Lab timing (branch lab-timing-v103): the extra 1.3 ms per eye is inside the game's own BeginRendering; the mod's per-eye VR work is
+  0.15 ms and already once per pair. Not a camera-change cache miss (eyesame test) nor GPU pixel load. No v1.0.3 built for RigA; RigB
+  back on v1.0.2. RE_NOTES 2026-12-01 night. Waiting on Steve: which of the remaining options (NPC density test in Metro City, deeper
+  reversing of BeginRendering, alternate eye for World Tour only).
+
 ### World Tour VR cost, deeper look (2026-12-01 evening, read-only, no build)
 
 - One VR eye in the WT gym costs 6.6 ms from start to present, and the two eyes run back to back (praydog's right eye waits for the

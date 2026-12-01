@@ -756,3 +756,29 @@ Versus over 100, flat WT 120.
 | 4 | Start the right eye's BeginRendering while the render thread still draws the left eye (pipeline the eyes) | up to ~30 %: pair -> max(main, render) x 2, about 10 ms | high: praydog's wait exists for buffer safety; the build 7-8 eye mismatch work lives here |
 | 5 | Alternate eye (each eye every other tick) for World Tour only, not fights | about 2x in WT | goal conflict: Steve skipped alternate eye in Phase 3 |
 | 6 | Share culling or shadow passes between eyes | large | very high: no engine support exposed, deep reverse engineering of a protected exe |
+
+## 2026-12-01 night: v1.0.3 attempt, where the 1.3 ms per eye goes (RigB, lab build, Steve's "Yes, build v1.0.3")
+
+Same game build (Steam 25071972, exe 1.0.0.34). Lab build on mod branch `lab-timing-v103` (not build6, not handed off): timers in
+VR::on_pre_begin_rendering (BRTIME), D3D12Component::on_frame (PRESENTTIME), D3D12Hook::present (HOOKTIME) and REFramework's
+application-entry dispatch for BeginRendering (BRHOOK), plus lab `eyesame 1` (both eyes use the left eye's offset and projection).
+Training, fakehz 144 (126 pairs a second):
+
+| Per eye (ms) | Left | Right |
+|---|---|---|
+| Mod's VR work before BeginRendering (gamepad 0.002, controllers 0, head pose 0.13 left only, camera 0.01, render matrix 0) | 0.15 | 0.005 |
+| Eye sync after BeginRendering | 0.001 | 0.001 |
+| REFramework ImGui frame (runs at every BeginRendering) | 0.08 | 0.08 |
+| All mods' pre callbacks | 0.08 | 0.08 |
+| **The game's own BeginRendering** | **1.44 to 1.46** | same |
+| Render thread present work (eye copy 0.05, GPU timestamp 0.02, xrWaitFrame/xrEndFrame right only 0.45) | 0.07 | 0.52 |
+| Real DXGI Present (sync 0, allow tearing) | 0.09 | 0.09 |
+
+- The extra ~1.3 ms per eye (VR 1.5 vs flat 0.2) is inside Capcom's own BeginRendering, not in the mod or REFramework. The mod's own
+  per-eye VR work is 0.15 ms and already runs once per pair (left eye only). So "run it once per pair" has nothing to win.
+- `eyesame 1` (identical eye cameras): BeginRendering 1.44 ms, no change, so it is not a per-view cache (culling, shadows) thrown away
+  by the camera change between eyes. Internal resolution 0.5: 1.43 ms, so not a GPU fence wait on pixel work.
+- What it is inside the game function is not known; finding out means reading the protected exe's BeginRendering (Denuvo / anti-tamper
+  rules: call sites and vtables only), a bigger reversing job.
+- Eye-fix mesh list (#2, 0.57 ms a tick in the gym): `eyefix 0` gave +1 fps; not changed (it guards against freed meshes, small gain).
+- No v1.0.3: RigB back on v1.0.2 (build 23, dinput8 bcc65bc9..., sha OK), timing probe removed from autorun.
