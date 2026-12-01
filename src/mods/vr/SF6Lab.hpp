@@ -81,6 +81,7 @@ struct Lab {
     // world_pace: menu "Outside fights" (sf6vr.ini world_pacing), lab "worldpace 0|1".
     std::atomic<bool> in_fight{false};
     std::atomic<bool> world_pace{true};
+    std::atomic<bool> eye_same{false}; // lab "eyesame 0|1": both eyes use the left eye's offset and projection (cost test only, no stereo)
     std::atomic<int> cmd_worldpace{-1}, cmd_wt30{-1};
     std::atomic<float> fake_hz{0.0f};
     std::mutex skip_mtx{};
@@ -493,6 +494,9 @@ struct Lab {
                 const auto n = l.substr(10);
                 if (n == "none") chain_skip.clear(); else chain_skip.push_back(n);
                 spdlog::info("[SF6LAB] cmd chainskip {} ({} skipped)", n, chain_skip.size());
+            } else if (l.rfind("eyesame ", 0) == 0) {
+                eye_same = l.substr(8) != "0";
+                spdlog::info("[SF6LAB] cmd eyesame {}", eye_same.load());
             } else if (l.rfind("worldpace ", 0) == 0) {
                 cmd_worldpace = std::stoi(l.substr(10));
                 spdlog::info("[SF6LAB] cmd worldpace {}", cmd_worldpace.load());

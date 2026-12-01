@@ -335,7 +335,32 @@ static void sf6_update_menu_quad(runtimes::OpenXR* oxr) {
 }
 
 namespace vrmod {
+// SF6VR v1.0.3 lab timing (render thread, per eye): 0 whole on_frame, 1 start..eye copy (back buffer, scale, menu, lab), 2 GpuTime,
+// 3 OpenXR swapchain copy, 4 right eye: xrWaitFrame/begin/end. Log PRESENTTIME every 5 s.
+namespace sf6vr_prtime {
+inline double sum[2][5]{};
+inline uint64_t n[2]{};
+inline std::chrono::steady_clock::time_point last_log{std::chrono::steady_clock::now()};
+inline double ms(std::chrono::steady_clock::time_point t) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); }
+inline void maybe_log() {
+    if (std::chrono::steady_clock::now() - last_log < std::chrono::seconds(5)) return;
+    last_log = std::chrono::steady_clock::now();
+    for (int e = 0; e < 2; ++e) {
+        if (n[e] == 0) continue;
+        const double k = 1.0 / (double)n[e];
+        spdlog::info("[SF6LAB] PRESENTTIME {} eye x{}: total {:.3f} prep {:.3f} gputime {:.3f} xrcopy {:.3f} xrframe {:.3f} ms",
+            e == 0 ? "left" : "right", n[e], sum[e][0] * k, sum[e][1] * k, sum[e][2] * k, sum[e][3] * k, sum[e][4] * k);
+    }
+    for (auto& a : sum) for (auto& v : a) v = 0.0;
+    n[0] = n[1] = 0;
+}
+}
+
 vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
+    const auto pr_t0 = std::chrono::steady_clock::now();
+    const int pr_eye = (vr->m_render_frame_count % 2 == vr->m_left_eye_interval) ? 0 : 1;
+    ++sf6vr_prtime::n[pr_eye];
+    struct PrTotal { std::chrono::steady_clock::time_point t; int e; ~PrTotal() { sf6vr_prtime::sum[e][0] += sf6vr_prtime::ms(t); sf6vr_prtime::maybe_log(); } } pr_total{pr_t0, pr_eye};
     if (m_openvr.left_eye_tex[0].texture == nullptr || m_force_reset) {
         setup();
     }
@@ -449,7 +474,10 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         const bool left = frame_count % 2 == vr->m_left_eye_interval;
         const auto tick = lab.render_tick[frame_count % lab.render_tick.size()].load();
         lab.tr('P', frame_count, tick);
+        sf6vr_prtime::sum[pr_eye][1] += sf6vr_prtime::ms(pr_t0);
+        const auto gt0 = std::chrono::steady_clock::now();
         sf6vr::GpuTime::get().on_present(device, command_queue, !left);
+        sf6vr_prtime::sum[pr_eye][2] += sf6vr_prtime::ms(gt0);
         ++lab.presents;
 
         if (left) {
@@ -530,6 +558,7 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         }
     }
 
+    const auto xc0 = std::chrono::steady_clock::now();
     // If m_frame_count is even, we're rendering the left eye.
     if (frame_count % 2 == vr->m_left_eye_interval) {
         // OpenXR texture
@@ -589,7 +618,10 @@ vr::EVRCompositorError D3D12Component::on_frame(VR* vr) {
         }
     }
 
+    sf6vr_prtime::sum[pr_eye][3] += sf6vr_prtime::ms(xc0);
     vr::EVRCompositorError e = vr::EVRCompositorError::VRCompositorError_None;
+    const auto xf0 = std::chrono::steady_clock::now();
+    struct PrFrame { std::chrono::steady_clock::time_point t; int e; ~PrFrame() { sf6vr_prtime::sum[e][4] += sf6vr_prtime::ms(t); } } pr_frame{xf0, pr_eye};
 
     if (frame_count % 2 == vr->m_right_eye_interval) {
         ////////////////////////////////////////////////////////////////////////////////

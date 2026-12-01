@@ -978,20 +978,41 @@ void Hooks::global_application_entry_hook_internal(void* entry, const char* name
         std::scoped_lock _{m_profiler_mutex};
         m_application_entry_times[name] = profiler_entry;
     } else {
-        if (hash == "BeginRendering"_fnv) {
+        // SF6VR v1.0.3 lab timing for BeginRendering: ImGui frame, mods' pre callbacks, the game's own function, post callbacks (BRHOOK every 5 s)
+        const bool br = hash == "BeginRendering"_fnv;
+        static double s_b[4]{};
+        static uint64_t s_bn{0};
+        static auto s_blast = std::chrono::steady_clock::now();
+        using msd = std::chrono::duration<double, std::milli>;
+        auto t0 = std::chrono::steady_clock::now();
+        if (br) {
             g_framework->run_imgui_frame(false);
         }
+        auto t1 = std::chrono::steady_clock::now();
 
         auto& mods = g_framework->get_mods()->get_mods();
 
         for (auto& mod : mods) {
             mod->on_pre_application_entry(entry, name, hash);
         }
+        auto t2 = std::chrono::steady_clock::now();
         
         original(entry);
+        auto t3 = std::chrono::steady_clock::now();
 
         for (auto& mod : mods) {
             mod->on_application_entry(entry, name, hash);
+        }
+        if (br) {
+            auto t4 = std::chrono::steady_clock::now();
+            s_b[0] += msd(t1 - t0).count(); s_b[1] += msd(t2 - t1).count(); s_b[2] += msd(t3 - t2).count(); s_b[3] += msd(t4 - t3).count(); ++s_bn;
+            if (t4 - s_blast > std::chrono::seconds(5)) {
+                s_blast = t4;
+                spdlog::info("[SF6LAB] BRHOOK x{}: imgui frame {:.3f} mods pre {:.3f} game BeginRendering {:.3f} mods post {:.3f} ms each",
+                    s_bn, s_b[0] / s_bn, s_b[1] / s_bn, s_b[2] / s_bn, s_b[3] / s_bn);
+                for (auto& v : s_b) v = 0.0;
+                s_bn = 0;
+            }
         }
     }
 }

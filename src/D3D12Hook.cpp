@@ -670,9 +670,16 @@ HRESULT WINAPI D3D12Hook::present(IDXGISwapChain3* swap_chain, uint64_t sync_int
         return S_OK;
     }
 
+    // SF6VR v1.0.3 lab timing: the framework's present callbacks (mods + overlay), the real Present, the post callbacks (HOOKTIME every 5 s)
+    static double s_t_on{0.0}, s_t_present{0.0}, s_t_post{0.0};
+    static uint64_t s_t_n{0};
+    static auto s_t_last = std::chrono::steady_clock::now();
+    const auto ht0 = std::chrono::steady_clock::now();
+
     if (d3d12->m_on_present) {
         d3d12->m_on_present(*d3d12);
     }
+    const auto ht1 = std::chrono::steady_clock::now();
 
     ++g_present_depth;
 
@@ -687,11 +694,23 @@ HRESULT WINAPI D3D12Hook::present(IDXGISwapChain3* swap_chain, uint64_t sync_int
     } else {
         d3d12->m_ignore_next_present = false;
     }
+    const auto ht2 = std::chrono::steady_clock::now();
 
     --g_present_depth;
 
     if (d3d12->m_on_post_present) {
         d3d12->m_on_post_present(*d3d12);
+    }
+    {
+        const auto ht3 = std::chrono::steady_clock::now();
+        using msd = std::chrono::duration<double, std::milli>;
+        s_t_on += msd(ht1 - ht0).count(); s_t_present += msd(ht2 - ht1).count(); s_t_post += msd(ht3 - ht2).count(); ++s_t_n;
+        if (ht3 - s_t_last > std::chrono::seconds(5)) {
+            s_t_last = ht3;
+            spdlog::info("[SF6LAB] HOOKTIME x{} presents: on_present {:.3f} real Present {:.3f} (sync {} flags {:x}) post {:.3f} ms each",
+                s_t_n, s_t_on / s_t_n, s_t_present / s_t_n, sync_interval, flags, s_t_post / s_t_n);
+            s_t_on = s_t_present = s_t_post = 0.0; s_t_n = 0;
+        }
     }
 
     d3d12->m_inside_present = false;

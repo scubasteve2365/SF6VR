@@ -1591,6 +1591,31 @@ void VR::update_action_states() {
     }
 }
 
+// SF6VR v1.0.3 lab timing: where the VR work in BeginRendering goes, per eye (log BRTIME every 5 s). Segments:
+// 0 lab/pacing block, 1 gamepad origin lerp, 2 reinit + detect_controllers, 3 events + update_hmd_state, 4 update_camera (left) or
+// update_camera_origin (right), 5 update_render_matrix, 6 whole pre hook, 7 post hook (eye sync), 8 disable_bad_effects (inside 4)
+namespace sf6vr_brtime {
+inline double sum[2][9]{};
+inline uint64_t n[2]{};
+inline int eye{0};
+inline std::chrono::steady_clock::time_point last_log{std::chrono::steady_clock::now()};
+inline double ms_since(std::chrono::steady_clock::time_point t) { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t).count(); }
+inline void add(int seg, std::chrono::steady_clock::time_point t) { sum[eye][seg] += ms_since(t); }
+inline void maybe_log() {
+    if (std::chrono::steady_clock::now() - last_log < std::chrono::seconds(5)) return;
+    last_log = std::chrono::steady_clock::now();
+    for (int e = 0; e < 2; ++e) {
+        if (n[e] == 0) continue;
+        const double k = 1.0 / (double)n[e];
+        spdlog::info("[SF6LAB] BRTIME {} eye x{}: lab {:.3f} pad {:.3f} ctrl {:.3f} hmd {:.3f} cam {:.3f} (effects {:.3f}) matrix {:.3f} | pre total {:.3f} post {:.3f} ms",
+            e == 0 ? "left" : "right", n[e], sum[e][0] * k, sum[e][1] * k, sum[e][2] * k, sum[e][3] * k, sum[e][4] * k, sum[e][8] * k, sum[e][5] * k,
+            sum[e][6] * k, sum[e][7] * k);
+    }
+    for (auto& a : sum) for (auto& v : a) v = 0.0;
+    n[0] = n[1] = 0;
+}
+}
+
 void VR::update_camera() {
     if (!is_hmd_active()) {
         m_needs_camera_restore = false;
@@ -1625,7 +1650,11 @@ void VR::update_camera() {
 
     // Disable certain effects like the 3D overlay during the sewer gators
     // section in RE7
-    disable_bad_effects();
+    {
+        const auto t0 = std::chrono::steady_clock::now();
+        disable_bad_effects();
+        sf6vr_brtime::add(8, t0);
+    }
     // Disable lens distortion
     set_lens_distortion(false);
 
@@ -2492,7 +2521,7 @@ Matrix4x4f VR::get_current_eye_transform(bool flip) {
 
     // SF6VR build 12 (Fighter size): the eye offsets are scaled by 1 / size, so at 200% the game sees eyes half as far apart
     // and the world looks twice as big; head movement is scaled the same way in apply_hmd_transform.
-    auto eye = (m_frame_count % 2 == mod_count) ? get_runtime()->eyes[vr::Eye_Left] : get_runtime()->eyes[vr::Eye_Right];
+    auto eye = (m_frame_count % 2 == mod_count || sf6lab::Lab::get().eye_same.load()) ? get_runtime()->eyes[vr::Eye_Left] : get_runtime()->eyes[vr::Eye_Right];
     const auto k = sf6_world_scale_factor();
     eye[3] = Vector4f{Vector3f{eye[3]} * k, 1.0f};
     return eye;
@@ -2507,7 +2536,7 @@ Matrix4x4f VR::get_current_projection_matrix(bool flip) {
 
     auto mod_count = flip ? m_right_eye_interval : m_left_eye_interval;
 
-    if (m_frame_count % 2 == mod_count) {
+    if (m_frame_count % 2 == mod_count || sf6lab::Lab::get().eye_same.load()) {
         return get_runtime()->projections[(uint32_t)VRRuntime::Eye::LEFT];
     }
 
@@ -3314,6 +3343,12 @@ void VR::on_pre_begin_rendering(void* entry) {
         return;
     }
 
+    const auto br_t0 = std::chrono::steady_clock::now();
+    sf6vr_brtime::eye = inside_on_end ? 1 : 0;
+    ++sf6vr_brtime::n[sf6vr_brtime::eye];
+    auto br_seg = br_t0;
+    auto br_next = [&](int seg) { sf6vr_brtime::add(seg, br_seg); br_seg = std::chrono::steady_clock::now(); };
+
     {
         // SF6VR lab: remember the game tick this render starts from; cap stereo pairs at the pace rate (left eyes)
         auto& lab = sf6lab::Lab::get();
@@ -3335,6 +3370,7 @@ void VR::on_pre_begin_rendering(void* entry) {
     }
 
     m_in_render = true;
+    br_next(0);
 
     // Use the gamepad/motion controller sticks to lerp the standing origin back to the center
     if (m_via_hid_gamepad.update()) {
@@ -3363,6 +3399,7 @@ void VR::on_pre_begin_rendering(void* entry) {
         // TODO: do the same thing for the keyboard
         // will probably require some game-specific code
     }
+    br_next(1);
 
     if (!inside_on_end && runtime->wants_reinitialize) {
         std::scoped_lock _{m_openvr_mtx};
@@ -3377,6 +3414,7 @@ void VR::on_pre_begin_rendering(void* entry) {
     }
 
     detect_controllers();
+    br_next(2);
 
     //actual_frame_count = get_game_frame_count();
     m_frame_count++;
@@ -3408,6 +3446,7 @@ void VR::on_pre_begin_rendering(void* entry) {
         runtime->consume_events(nullptr);
         update_hmd_state();
     }
+    br_next(3);
 
     const auto should_update_camera = (m_frame_count % 2 == m_left_eye_interval) || is_using_afr();
 
@@ -3416,15 +3455,21 @@ void VR::on_pre_begin_rendering(void* entry) {
     } else if (inside_on_end) {
         update_camera_origin();
     }
+    br_next(4);
 
     // update our internally stored render matrix
     update_render_matrix();
+    br_next(5);
+    sf6vr_brtime::add(6, br_t0);
     //fix_temporal_effects(); // BAD way to do it!
 }
 
 void VR::on_begin_rendering(void* entry) {
     //spdlog::info("BeginRendering");
+    const auto t0 = std::chrono::steady_clock::now();
     sf6vr::Smooth::get().on_begin_rendering_post(); // SF6VR build 8: both eyes draw this tick's animated meshes
+    sf6vr_brtime::add(7, t0);
+    sf6vr_brtime::maybe_log();
 }
 
 void VR::on_pre_end_rendering(void* entry) {
