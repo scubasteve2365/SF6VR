@@ -12,6 +12,14 @@
   60-tick fight pacing); fixed foveated rendering skipped (SF6 is CPU limited: graphics settings gained about 2 % on RigB).
   Next: release prep (RELEASE.md). Leaf flicker parked (RE_NOTES 2026-11-30).
 
+### World Tour performance (2026-12-01, player report)
+
+- World Tour gym on RigB in VR at 72 Hz: 62 frames a second (Training holds 72.0). CPU bound on the render side, not GPU
+  (graphics settings and internal resolution change nothing). Mod costs found: render sync (+12 % when off, 69 fps) and build 1
+  pacing outside fights (repeated pairs, camera at 60 inside 72). Proposed v1.0.2: outside Fighting Ground fights, render sync off
+  and the game ticks at the headset rate (no extra pairs); force "Limit World Tour Battles to 30 FPS" off; then measure Metro City and
+  a WT street fight. Details and table: RE_NOTES 2026-12-01.
+
 ### Release prep (2026-11-30)
 
 - **Build 22 = v1.0.1 on RigA** (dinput8 sha256 72a5d2f6..., not released): Steady menu drawn in 3D (fixed in the room),

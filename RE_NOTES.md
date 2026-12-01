@@ -635,3 +635,49 @@ Same game build (Steam 25071972, exe 1.0.0.34).
 - Bug since build 17: settings load after the VR start pick, so a saved Picture of Steady or Panel was ignored until changed.
   apply_picture() now runs after the settings load.
 - Build 22 dinput8 sha256 72a5d2f67c03871e2a6a6054a0dbbe5ab70bede01f19b2c55f02f0da276579e0, menu VERSION v1.0.1.
+
+## 2026-12-01: World Tour runs below the headset rate (player report from Discord), RigB, v1.0.1 (build 22)
+
+Game: Steam build 25071972, exe 1.0.0.34 (sha256 26095ad8...). Deployed dinput8 72a5d2f6... (v1.0.1). RigB: i9-13900K, RTX 4090,
+fake headset 144 Hz with lab `fakehz 72`, eye 3431x2983 (Resolution 0.82). No PresentMon data (it wrote no file this session);
+numbers are the mod's PERF / SF6LAB lines (5 s windows) and the probe's present counter. Scene: World Tour, Buckler gym (first
+playable spot after avatar creation, a new avatar "abxxvrlab" made flat with the mod off, offline). Metro City and a World Tour
+street fight were NOT reached (the gym tutorial needs more steps). Evidence: `evidence\SF6VR\2026-12-01\` (`c_wt4.jpg`, `g_wt.jpg`
+gym spot, `d_tr2.jpg` Training, `e_flat7.jpg` flat gym).
+
+| Case | Pairs (frames) a second | Game ticks/s | Notes |
+|---|---|---|---|
+| WT gym, VR 72 Hz, defaults | **61.8** (62.0 in a second launch) | 51.5 | cap wait 0, render sync wait 162 ms/s, GPU 65 % |
+| same, render sync off (`syncrender 0`) | 69.2 | 57.5 | +12 % |
+| same, no extra pairs (`pace 0`, MaxFps 72 or 200) | 68.5 | 68.5 | ceiling: 137 eye renders/s = 7.3 ms each |
+| same, no extra pairs + render sync off | 68.6 | 68.6 | same ceiling |
+| same, eye sync off (`eyefix 0`) | 61.9 | | no change; 2344 meshes, 0.57 ms a tick |
+| same, Shadow 0 + ContactShadow 0, Mesh 0, ImageQualityRate 0.5 | 61.2 to 62.3 | | no change (writes read back as applied) |
+| WT gym, mod loaded, VR off (flat, eye-size window) | 120 capped, **212 uncapped** | same | 4.7 ms a frame, GPU 41 % capped |
+| WT gym, vanilla flat 1600x900 | 120 capped | | GPU 34-40 % |
+| Training, VR 72 Hz | **72.0** | 72 (smooth) | render sync wait 0, GPU 51 % |
+| Training, fakehz 144 (ceiling) | 125 | 63 | 250 eye renders/s = 4.0 ms each |
+
+- World Tour game time is real time (probe dt_sum 1.00 per real second at 51 ticks), so the world does not slow down; the
+  headset gets 62 frames instead of 72, so the runtime reprojects (SteamVR motion smoothing halves to 36): choppy, "slow".
+- Not GPU bound: GPU 65-72 %, and halving the internal resolution or dropping shadows/mesh quality changed nothing.
+- CPU bound on the render side: in World Tour one eye render costs about 7.3 ms of serial render work (137 a second at best)
+  against 4.0 ms in Training (250 a second) and 4.7 ms for a whole flat frame of the same gym (212 fps). 72 Hz needs 144 eye
+  renders a second = 6.9 ms each, so the gym sits just over budget; Metro City (more NPCs and buildings) will be worse, and slower
+  CPUs than a 13900K fall further.
+- Mod-side costs found: (1) render sync (wait before each tick until every eye is presented; build 1 precaution, mismatch never
+  reproduced) costs 160 ms of main-thread time a second in World Tour (0 in Training) and about 7 frames a second; (2) outside
+  fights the mod keeps build 1 pacing (60 ticks + 12 repeated pairs a second). World Tour is not tick locked, so the 12 repeated
+  pairs only re-show a tick: the third-person camera and NPCs move 60 times a second inside a 72 Hz stream (judder). Without extra
+  pairs the game ticks at the frame rate (68.5 ticks for 68.5 frames).
+- Options seen in app.OptionManager (enum app.Option.ValueType): NPCNum = 785 (Value 2 here), WTBattleFrameFix = 742 ("Limit
+  World Tour Battles to 30 FPS", Value 1 here; 1 = On not confirmed: for DisplayVibration 1 meant Off), FGBackGroundObjNum = 721,
+  BHDispNum = 790. Writing NPCNum 0 + UpdateOptionProperty did not change the gym live (may need an area load; gym has few NPCs).
+- Not measured: Metro City, a World Tour street fight (and whether WTBattleFrameFix holds WT fights at 30 in VR), RigA.
+- Flat runs (avatar creation) used two temporary renames, restored and checked: dinput8.dll (sha 72a5d2f6... after) and
+  openxr_loader.dll (sha c0c3af37... after). config.ini back to the eye size; all other lines as before.
+- The vanilla flat run's CAPCOM ID dialog had "View Privacy Policy" picked by a stray key press: it opened Capcom's privacy policy
+  page in the Steam overlay, closed with Shift+Tab, then "Don't use CAPCOM ID and play offline". No login, no online mode.
+- Lab notes: in VR the World Tour name box takes no keyboard (keys do not reach the game in VR); type it flat. Flat with the mod,
+  the window is eye-size and off screen: `tools\deskshot.py` after moving the window. `tools\perfwin.sh` prints the perf lines
+  of a time window.
