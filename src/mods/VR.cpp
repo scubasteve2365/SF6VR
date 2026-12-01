@@ -2145,19 +2145,27 @@ void VR::disable_bad_effects() {
         if (std::chrono::steady_clock::now() >= s_next) {
             s_next = std::chrono::steady_clock::now() + std::chrono::seconds(1);
             const int want = sf6vr::Menu::get().s.screen_shake == 0 ? 1 : 0;
+            // v1.0.2: TypeId 742 (app.Option.ValueType.WTBattleFrameFix) = "Limit World Tour Battles to 30 FPS"; Value 1 = Off,
+            // 0 = On (seen in the game's own Graphics menu on RigB, RE_NOTES 2026-12-01). Held at 1 while the "World Tour fights
+            // 30 FPS" row is Off (wt_battle_limit 0).
+            const bool hold_wt30 = sf6vr::Menu::get().s.wt_battle_limit == 0;
             auto om = sdk::get_managed_singleton<::REManagedObject>("app.OptionManager");
             auto lst = om != nullptr ? *sdk::get_object_field<::REManagedObject*>(om, "ValueDataList") : nullptr;
             if (lst != nullptr) {
                 const int n = sdk::call_object_func<int>(lst, "get_Count", context, lst);
                 for (int i = 0; i < n; ++i) {
                     auto d = sdk::call_object_func<::REManagedObject*>(lst, "get_Item", context, lst, i);
-                    if (d == nullptr || *sdk::get_object_field<int32_t>(d, "TypeId") != 490) continue;
+                    if (d == nullptr) continue;
+                    const int type_id = *sdk::get_object_field<int32_t>(d, "TypeId");
                     auto v = sdk::get_object_field<int32_t>(d, "Value");
-                    if (v != nullptr && *v != want) {
+                    if (v == nullptr) continue;
+                    if (type_id == 490 && *v != want) {
                         spdlog::info("[SF6VR] SHAKE the game's Screen Shake option {} -> {} ({})", *v, want, want == 1 ? "Off" : "On");
                         *v = want;
+                    } else if (type_id == 742 && hold_wt30 && *v != 1) {
+                        spdlog::info("[SF6VR] WT30 the game's Limit World Tour Battles to 30 FPS option {} -> 1 (Off)", *v);
+                        *v = 1;
                     }
-                    break;
                 }
             }
         }
@@ -4068,6 +4076,16 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                     sm.active = want;
                 }
                 lab.smooth_mode = want;
+                // v1.0.2: World Tour pacing (SF6Lab follow_headset). A fight = app.BattleFlow.Update seen in the last 300 ms
+                // (Fighting Ground and World Tour street fights alike).
+                if (const int c = lab.cmd_worldpace.exchange(-1); c >= 0) { sf6vr::Menu::get().s.world_pacing = c != 0 ? 1 : 0; }
+                if (const int c = lab.cmd_wt30.exchange(-1); c >= 0) { sf6vr::Menu::get().s.wt_battle_limit = c != 0 ? 1 : 0; }
+                const bool fight_now = sm.fight_running();
+                if (fight_now != lab.in_fight.load()) {
+                    spdlog::info("[SF6VR] FIGHT {}", fight_now ? "started (fight pacing)" : "over (outside-fight pacing)");
+                }
+                lab.in_fight = fight_now;
+                lab.world_pace = sf6vr::Menu::get().s.world_pacing == 1;
             }
             lab.follow_headset((get_runtime()->is_openxr() && m_openxr->ready() && is_hmd_active()) ? (int64_t)m_openxr->frame_state.predictedDisplayPeriod : 0);
             if (const auto f = lab.force_max_fps.load(); f > 0.0f && sdk::Application::get_max_fps() != f) {

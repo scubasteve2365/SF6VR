@@ -35,7 +35,7 @@
 #include "SF6Smooth.hpp"
 
 namespace sf6vr {
-inline constexpr const char* VERSION = "v1.0.1";
+inline constexpr const char* VERSION = "v1.0.2";
 
 struct Settings {
     int resolution_pct{100};        // next launch; 100 = the size OpenXR recommends
@@ -44,6 +44,8 @@ struct Settings {
     int win_filter{0};
     int full_textures{1};
     int picture{0};                 // build 17: 0 Auto (by runtime), 1 Steady (drawn into the eye images), 2 Panel (own quad layer)
+    int world_pacing{1};            // v1.0.2: 1 Headset rate (outside fights the game ticks at the headset rate, no repeats), 0 build 1 pacing everywhere
+    int wt_battle_limit{0};         // v1.0.2: 0 Off (the game's "Limit World Tour Battles to 30 FPS" held off), 1 the game's own setting
     int screen_shake{0};            // build 16: 0 Off (the game's Screen Shake option held off), 1 On
     int letterbox{0};               // build 15: 0 Off (the intro's black bars removed), 1 On
     int click_volume{1};            // build 15: menu click sounds 0 Off, 1 Low, 2 Medium, 3 High
@@ -69,7 +71,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); i("screen_shake", screen_shake); i("picture", picture); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); i("screen_shake", screen_shake); i("world_pacing", world_pacing); i("wt_battle_limit", wt_battle_limit); i("picture", picture); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -78,7 +80,7 @@ struct Settings {
         std::error_code ec{};
         std::filesystem::create_directories(path().parent_path(), ec);
         std::ofstream out{path(), std::ios::trunc};
-        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nscreen_shake=" << screen_shake << "\npicture=" << picture << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
+        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nscreen_shake=" << screen_shake << "\nworld_pacing=" << world_pacing << "\nwt_battle_limit=" << wt_battle_limit << "\npicture=" << picture << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
             << "\nhud_size=" << hud_size << "\nhud_x=" << hud_x << "\nhud_y=" << hud_y << "\nhud_dist=" << hud_dist
             << "\nmenu_size=" << menu_size << "\nmenu_x=" << menu_x << "\nmenu_y=" << menu_y << "\nmenu_dist=" << menu_dist << "\n";
     }
@@ -295,6 +297,11 @@ struct Menu {
                     s.smooth_motion == 2 ?
                     "Blend: the fighters are drawn between their last two animation frames at the moment each picture is shown. Perfectly even, but the fighters appear 17 ms late. The fight itself is not delayed." :
                     "Predict: the fighters are drawn where their motion is heading at the moment each picture is shown. No delay; can overshoot a tiny bit when a move changes direction. The fight itself still runs at its normal 60 frames a second."}; });
+            choice("Outside fights", [this]() { return std::string{s.world_pacing == 1 ? "Headset rate" : "60 a second"}; },
+                [this](int) { s.world_pacing = 1 - s.world_pacing; changed("outside fights"); },
+                [this]() { return std::string{s.world_pacing == 1 ?
+                    "Headset rate: in World Tour and the menus the game runs at your headset's rate, so walking and the camera are smooth and it costs less. Fights keep their own 60 a second." :
+                    "60 a second: the game runs 60 times a second everywhere and some pictures are shown twice (the v1.0 behaviour). Slower in World Tour."}; });
         } else if (t == 1) { // GRAPHICS
             r.push_back({"Resolution", Value, [this]() { return std::to_string(s.resolution_pct) + "%"; },
                 [this](int d) { s.resolution_pct = std::clamp((int)std::lround(s.resolution_pct / 5.0) * 5 + 5 * d, 50, 200); if (apply_resolution) apply_resolution(s.resolution_pct); changed("resolution"); },
@@ -310,6 +317,11 @@ struct Menu {
                 [this]() { return std::string{s.screen_shake == 0 ?
                     "Off: big hits do not shake the view. This sets the game's own Screen Shake option to Off." :
                     "On: big hits shake the view, as on a monitor. This sets the game's own Screen Shake option to On."}; });
+            choice("World Tour fights 30 FPS", [this]() { return std::string{s.wt_battle_limit == 0 ? "Off" : "Game setting"}; },
+                [this](int) { s.wt_battle_limit = 1 - s.wt_battle_limit; changed("world tour fights 30 fps"); },
+                [this]() { return std::string{s.wt_battle_limit == 0 ?
+                    "Off: street fights in World Tour run at full speed. This holds the game's own \"Limit World Tour Battles to 30 FPS\" option off." :
+                    "Game setting: the game's own \"Limit World Tour Battles to 30 FPS\" option is left as you set it."}; });
             choice("Letterbox", [this]() { return std::string{s.letterbox == 0 ? "Off" : "On"}; },
                 [this](int) { s.letterbox = 1 - s.letterbox; changed("letterbox"); },
                 [this]() { return std::string{s.letterbox == 0 ?

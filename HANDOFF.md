@@ -12,6 +12,15 @@
   60-tick fight pacing); fixed foveated rendering skipped (SF6 is CPU limited: graphics settings gained about 2 % on RigB).
   Next: release prep (RELEASE.md). Leaf flicker parked (RE_NOTES 2026-11-30).
 
+### v1.0.2 = build 23 (2026-12-01, World Tour fix), handed to RigA
+
+- dinput8 sha256 bcc65bc9..., mod branch build6. Outside fights the game runs at the headset rate (no repeated frames, no render sync);
+  fights unchanged. Game's "Limit World Tour Battles to 30 FPS" held Off (TypeId 742, 1 = Off). Two new menu rows: GENERAL "Outside
+  fights", GRAPHICS "World Tour fights 30 FPS". RigB: WT gym 62 -> 69 fps, repeated frames 10/s -> 0; Training and Arcade 72.0 with 60
+  fight frames. Not verified: Metro City, WT street fight. Release files in release\SF6VR still v1.0.1 (no zip until Steve says).
+- Steve to test: World Tour walking in Metro City (smoothness, fps in fpsVR), a WT street fight (normal speed, smooth), Training/Arcade
+  still fine, the two new rows.
+
 ### World Tour performance (2026-12-01, player report)
 
 - World Tour gym on RigB in VR at 72 Hz: 62 frames a second (Training holds 72.0). CPU bound on the render side, not GPU

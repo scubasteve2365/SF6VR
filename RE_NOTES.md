@@ -681,3 +681,28 @@ gym spot, `d_tr2.jpg` Training, `e_flat7.jpg` flat gym).
 - Lab notes: in VR the World Tour name box takes no keyboard (keys do not reach the game in VR); type it flat. Flat with the mod,
   the window is eye-size and off screen: `tools\deskshot.py` after moving the window. `tools\perfwin.sh` prints the perf lines
   of a time window.
+
+## 2026-12-01 afternoon: v1.0.2 (World Tour fix), RigB
+
+Same game build (Steam 25071972, exe 1.0.0.34). Steve said "go ahead with v1.02" (thread, 13:46 UTC).
+- Outside fights (no app.BattleFlow.Update in the last 300 ms) the game ticks at the headset rate: no repeated pairs, no render sync
+  (SF6Lab follow_headset, "world" branch; MaxFps = headset rate, at most 120). Fights keep smooth motion or build 1 pacing as before.
+  Setting `world_pacing` (menu GENERAL "Outside fights": Headset rate / 60 a second), lab `worldpace 0|1`. Log `PACING outside fights`,
+  `FIGHT started / over`. PERF line now ends with `repeated pairs N/s, pacing <mode>` (judder counter).
+- "Limit World Tour Battles to 30 FPS" = app.OptionManager TypeId 742: **Value 1 = Off, 0 = On** (seen in the game's own Options >
+  Graphics > Basic Graphic Settings: value 0 showed On, value 1 showed Off; `evidence\SF6VR\2026-12-01\h_opt3d.jpg`, `h_opt4d.jpg`).
+  RigB's account had 1 (Off). Setting `wt_battle_limit` (menu GRAPHICS "World Tour fights 30 FPS": Off / Game setting), default Off =
+  the mod holds 742 at 1, checked once a second (log `WT30`), lab `wt30 0|1`. The first lab build wrongly held 0 (On); fixed before hand-off.
+
+| Case (RigB, fakehz 72) | Frames/s | Repeated frames/s | Render sync wait | Fight frames/s |
+|---|---|---|---|---|
+| WT gym, v1.0.2 (Headset rate) | 68.3-69.1 | 0 | 0 | - |
+| WT gym, same build, `worldpace 0` (= v1.0.1) | 61.6-61.8 | 10.2-10.4 | 161 ms/s | - |
+| Training, smooth motion Predict | 72.0 | 0 | 0 | 60.0 |
+| Training, smooth motion Off (build 1 fight pacing) | 72.0 | 12.0 | 22-32 ms/s | 60 ticks |
+| Arcade Story fight (Guile, carrier stage) | 71.9-72.0 | 0 | 0 | 59.9-60.0 (probe 60.00) |
+
+- GPU 72 % in the gym; the remaining gap to 72 there is the render-side CPU cost per eye (morning notes).
+- NOT verified: Metro City and a World Tour street fight. The gym tutorial step "Operate the Camera" did not complete by script (flat or
+  VR), so the lab avatar is still in the gym. FIGHT detection relies on app.BattleFlow.Update also running in WT street fights.
+- dinput8 sha256 bcc65bc9708cafc3cfdb52456485dfff8bb8d50a11d9ab9df19fb4f0eb815e7a.

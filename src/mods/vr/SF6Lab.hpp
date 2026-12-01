@@ -76,6 +76,12 @@ struct Lab {
     // build 1: pacing follows the headset by default; a lab "pace"/"maxfps" command overrides it
     std::atomic<bool> lab_override{false};
     std::atomic<bool> smooth_mode{false}; // set each tick from SF6Smooth
+    // v1.0.2 (World Tour): outside fights the game ticks at the headset rate with no repeated pairs and no render sync
+    // (RE_NOTES 2026-12-01). in_fight is set each tick from SF6Smooth::fight_running (app.BattleFlow.Update seen in 300 ms).
+    // world_pace: menu "Outside fights" (sf6vr.ini world_pacing), lab "worldpace 0|1".
+    std::atomic<bool> in_fight{false};
+    std::atomic<bool> world_pace{true};
+    std::atomic<int> cmd_worldpace{-1}, cmd_wt30{-1};
     std::atomic<float> fake_hz{0.0f};
     std::mutex skip_mtx{};
     std::vector<std::string> chain_skip{};
@@ -158,10 +164,15 @@ struct Lab {
         // Smooth motion (SF6Smooth.hpp): the game ticks at the headset rate, no extra pairs. Otherwise 60 ticks plus extra pairs.
         // MaxFps above about 120 froze the fight clock (RigB 144 Hz, RE_NOTES 2026-11-28): with extra pairs the game loop runs 60
         // times a second anyway, so above 120 Hz the game's cap is 90.
-        const float want_pace = smooth_mode.load() ? 0.0f : headset_hz;
-        const float want_max = smooth_mode.load() ? headset_hz : (headset_hz > 120.5f ? 90.0f : headset_hz);
+        // v1.0.2: outside fights (World Tour streets, menus) the game is not tick locked (game time is real time), so it simply
+        // ticks at the headset rate: no repeated pairs, no render sync. Fights keep their pacing (smooth motion or build 1).
+        const bool world = !smooth_mode.load() && world_pace.load() && !in_fight.load();
+        const float want_pace = (smooth_mode.load() || world) ? 0.0f : headset_hz;
+        const float want_max = smooth_mode.load() ? headset_hz : world ? (std::min)(headset_hz, 120.0f) : (headset_hz > 120.5f ? 90.0f : headset_hz);
         if (pace_hz.load() != want_pace || force_max_fps.load() != want_max) {
-            if (want_pace > 0.0f) {
+            if (world) {
+                spdlog::info("[SF6VR] PACING outside fights: game ticks at the headset rate ({:.0f} a second), no repeated pairs, no render sync", want_max);
+            } else if (want_pace > 0.0f) {
                 spdlog::info("[SF6VR] PACING game logic 60 ticks a second, headset {:.0f} Hz: {:.2f} stereo pairs per tick, game MaxFps {:.0f}",
                     headset_hz, headset_hz / 60.0f, want_max);
             } else {
@@ -197,7 +208,8 @@ struct Lab {
             int_sum_ms += ms;
             int_max_ms = (std::max)(int_max_ms, ms);
             ++int_n;
-            if (pace_hz.load() > 0.0f && ms > 1500.0 / pace_hz.load()) {
+            const float ref_hz = pace_hz.load() > 0.0f ? pace_hz.load() : force_max_fps.load(); // world pacing: the headset rate
+            if (ref_hz > 0.0f && ms > 1500.0 / ref_hz) {
                 ++late_pairs; // more than 1.5 headset periods
             }
         }
@@ -316,9 +328,11 @@ struct Lab {
             }
             double gpu_avg = 0.0, gpu_max = 0.0;
             sf6vr::GpuTime::get().take(gpu_avg, gpu_max);
-            spdlog::info("[SF6VR] PERF {:.1f} pairs/s, GPU interval per pair avg {:.2f} ms max {:.2f} ms, pair interval avg {:.2f} ms max {:.2f} ms, late pairs {}, mod cap wait {:.2f} ms per pair, render sync wait {:.2f} ms/s, period {:.2f} ms",
+            const float per_hz = pace_hz.load() > 0.0f ? pace_hz.load() : force_max_fps.load();
+            spdlog::info("[SF6VR] PERF {:.1f} pairs/s, GPU interval per pair avg {:.2f} ms max {:.2f} ms, pair interval avg {:.2f} ms max {:.2f} ms, late pairs {}, mod cap wait {:.2f} ms per pair, render sync wait {:.2f} ms/s, period {:.2f} ms, repeated pairs {:.1f}/s, pacing {}",
                 (p - s_pairs) / span, gpu_avg, gpu_max, int_n ? int_sum_ms / int_n : 0.0, int_max_ms, late_pairs, (p - s_pairs) > 0 ? (double)(w - s_wait) / 1000.0 / (double)(p - s_pairs) : 0.0,
-                sync_wait_us.load() / 1000.0 / span, pace_hz.load() > 0.0f ? 1000.0 / pace_hz.load() : 0.0);
+                sync_wait_us.load() / 1000.0 / span, per_hz > 0.0f ? 1000.0 / per_hz : 0.0, (e - s_extra) / span,
+                smooth_mode.load() ? "fight (smooth)" : pace_hz.load() > 0.0f ? (in_fight.load() ? "fight (60 + repeats)" : "60 + repeats") : "headset rate");
             int_sum_ms = 0.0; int_max_ms = 0.0; int_n = 0; late_pairs = 0; sync_wait_us = 0;
             s_ticks = t; s_pairs = p; s_extra = e; s_mismatch = m; s_renders = r; s_wait = w;
         }
@@ -479,6 +493,12 @@ struct Lab {
                 const auto n = l.substr(10);
                 if (n == "none") chain_skip.clear(); else chain_skip.push_back(n);
                 spdlog::info("[SF6LAB] cmd chainskip {} ({} skipped)", n, chain_skip.size());
+            } else if (l.rfind("worldpace ", 0) == 0) {
+                cmd_worldpace = std::stoi(l.substr(10));
+                spdlog::info("[SF6LAB] cmd worldpace {}", cmd_worldpace.load());
+            } else if (l.rfind("wt30 ", 0) == 0) {
+                cmd_wt30 = std::stoi(l.substr(5));
+                spdlog::info("[SF6LAB] cmd wt30 {}", cmd_wt30.load());
             } else if (l.rfind("fakehz ", 0) == 0) {
                 fake_hz = std::stof(l.substr(7));
                 spdlog::info("[SF6LAB] cmd fakehz {}", fake_hz.load());
