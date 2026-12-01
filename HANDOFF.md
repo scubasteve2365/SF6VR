@@ -12,6 +12,13 @@
   60-tick fight pacing); fixed foveated rendering skipped (SF6 is CPU limited: graphics settings gained about 2 % on RigB).
   Next: release prep (RELEASE.md). Leaf flicker parked (RE_NOTES 2026-11-30).
 
+### World Tour VR cost, deeper look (2026-12-01 evening, read-only, no build)
+
+- One VR eye in the WT gym costs 6.6 ms from start to present, and the two eyes run back to back (praydog's right eye waits for the
+  left eye's render to finish), so a pair is 14.6 ms against 4.7 ms for a pipelined flat frame. BeginRendering carries about +1.3 ms
+  of VR work per eye, the same in Training. Ranked wins (BeginRendering VR work first, up to ~83 fps in the gym) in RE_NOTES
+  2026-12-01 evening. Metro City and a WT fight still unmeasured (gym tutorial step blocks scripted play). Waiting on Steve's call.
+
 ### v1.0.2 = build 23 (2026-12-01, World Tour fix), handed to RigA
 
 - dinput8 sha256 bcc65bc9..., mod branch build6. Outside fights the game runs at the headset rate (no repeated frames, no render sync);

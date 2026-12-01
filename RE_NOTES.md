@@ -706,3 +706,53 @@ Same game build (Steam 25071972, exe 1.0.0.34). Steve said "go ahead with v1.02"
 - NOT verified: Metro City and a World Tour street fight. The gym tutorial step "Operate the Camera" did not complete by script (flat or
   VR), so the lab avatar is still in the gym. FIGHT detection relies on app.BattleFlow.Update also running in WT street fights.
 - dinput8 sha256 bcc65bc9708cafc3cfdb52456485dfff8bb8d50a11d9ab9df19fb4f0eb815e7a.
+
+## 2026-12-01 evening: why one VR eye costs more than a whole flat frame (World Tour gym, RigB, v1.0.2, read-only)
+
+Same game build (Steam 25071972, exe 1.0.0.34). Lab-only Lua probe `tools\sf6_timing.lua` (main-thread step times with os.clock, 1 ms
+steps averaged over 5 s; removed from autorun after the run) plus the mod's `trace` (B = BeginRendering, U = tick, P = eye present,
+microseconds; `evidence\SF6VR\2026-12-01\trace_gym.txt`). Player report behind it: v1.0, WT under 50 fps walking and in fights,
+Versus over 100, flat WT 120.
+
+| Main thread, per tick (ms) | Flat WT gym (VR off, mod loaded, uncapped) | VR WT gym (v1.0.2, 72 Hz) | VR Training uncapped |
+|---|---|---|---|
+| Tick (frame or stereo pair) | **4.71** (212/s) | **14.56** (68.6/s) | 7.92 (126/s) |
+| Game update (UpdateBehavior .. WaitRendering) | 2.80 | 4.82 | (smooth/fight) |
+| BeginRendering per eye | 0.20 | **1.50 left, 1.57 right** | 1.48 |
+| WaitRendering (waits for the render thread) per eye | 0.48 | 2.7 | 0.8 |
+| Eye start to its present (trace B to P) | n/a | **6.64** (median, 239 eyes) | ~4 |
+| Right eye starts after the left eye's present | n/a | 0.22 ms later | |
+| GPU busy (nvidia-smi) | 80 % | 72 % | |
+
+- **The two eyes are drawn one after the other with no overlap.** praydog's native stereo renders the right eye inside the left eye's
+  EndRendering: `sdk::renderer::wait_rendering()` first waits until the render thread has finished the left eye, then runs the render
+  chain again (BeginRendering, RenderGUI, RenderLandscape, UploadEffect, UpdatePrimitive.., EndRendering). Flat, the engine overlaps
+  the main thread's next frame with the render thread's current one, so a flat frame costs max(main, render) = 4.7 ms. In VR each eye
+  costs its full latency (main-thread BeginRendering + render thread = 6.6 ms), twice in a row; only the next tick's game update
+  overlaps the right eye. Pair = 2 x 6.6 + gaps = 14.6 ms.
+- **Fixed VR cost in BeginRendering: about +1.3 ms per eye** (1.5 ms vs 0.2 flat), the same for left and right, the same in Training
+  (1.4) and the gym: not scene work. On the critical path twice per pair. The VR code there (`VR::on_pre_begin_rendering`): gamepad
+  read through reflection property lookups by name, detect_controllers, update_hmd_state (left eye), update_camera / origin,
+  update_render_matrix; plus the engine's own BeginRendering with the VR projection. Which part costs the 1.3 ms is not yet split.
+- **Game update +2.0 ms a tick in VR** (4.8 vs 2.8 flat; the timed engine steps are about equal, the extra sits in hooks between them:
+  eye sync mesh list 0.57 ms of it, `eyefix 0` gave +1 fps; smooth off no change). It overlaps the right eye, so it costs little today.
+- **Render thread per eye about 5 ms** (6.6 minus BeginRendering) against at most about 4.2 ms for a whole flat frame; the game's own
+  graphics settings and internal resolution 0.5 did not change the gym (morning). GPU 72 % busy in VR: about 5 ms GPU per eye.
+- Everything the renderer does is done twice per pair: culling and draw lists (UpdatePrimitive on the render side), shadow maps, GI
+  and lights, post effects, GUI. No game logic runs twice (the right-eye chain skips all Update* steps; UpdateEffect skipped too).
+  No third view (the desktop window shows nothing; flat back buffer = eye size, 3431x2983).
+- Pragmata VR (same engine) uses the same praydog right-eye path (`wait_rendering` then the chain), so no ready answer there. UEVR's
+  shared-view tricks (instanced stereo) have no RE Engine equivalent exposed.
+- NOT measured: Metro City and a WT street fight (gym tutorial "Operate the Camera" still blocks scripted play; SF6 saves live in Steam
+  userdata per account, so a save from RigA cannot be fetched by the watcher nor loaded by RigB's account).
+
+### What the mod could win back (ranked, not built)
+
+| # | Change | Expected gain (gym, RigB) | Risk |
+|---|---|---|---|
+| 1 | Cut the VR work in BeginRendering (profile its parts first; do gamepad/HMD/controller work once per pair, cache reflection lookups) | up to 2.6 ms a pair: 14.6 -> ~12 ms, 69 -> ~83 fps; Training and Versus gain too | low to medium |
+| 2 | Trim per-tick VR hooks (eye sync mesh list every tick 0.57 ms: build it less often or only fighters' meshes outside fights) | small now (+1 fps), more once #1 lands | low |
+| 3 | NPC density option for World Tour (game's NPCs = Crowded; Metro City has far more than the gym) | unknown until Metro City is measured | low (game option) |
+| 4 | Start the right eye's BeginRendering while the render thread still draws the left eye (pipeline the eyes) | up to ~30 %: pair -> max(main, render) x 2, about 10 ms | high: praydog's wait exists for buffer safety; the build 7-8 eye mismatch work lives here |
+| 5 | Alternate eye (each eye every other tick) for World Tour only, not fights | about 2x in WT | goal conflict: Steve skipped alternate eye in Phase 3 |
+| 6 | Share culling or shadow passes between eyes | large | very high: no engine support exposed, deep reverse engineering of a protected exe |
