@@ -12,6 +12,12 @@
   60-tick fight pacing); fixed foveated rendering skipped (SF6 is CPU limited: graphics settings gained about 2 % on RigB).
   Next: release prep (RELEASE.md). Leaf flicker parked (RE_NOTES 2026-11-30).
 
+### Release v1.0.2 (2026-12-02 00:35 UTC, Steve: "publish v1.0.2")
+
+- https://github.com/scubasteve2365/SF6VR/releases/tag/v1.0.2 (Latest, full release). Zip SF6VR_v1.0.2.zip sha256 f1dc3d42...29cd,
+  dinput8 bcc65bc9... (= build 23). Tag v1.0.2 on build6 ee1a5176; main moved up to build6. Actions workflows still disabled
+  (no new runs). Release notes: release\RELEASE_NOTES_v1.0.2.md.
+
 ### v1.0.3 attempt (2026-12-01 night): nothing to win in the mod's per-eye code
 
 - Lab timing (branch lab-timing-v103): the extra 1.3 ms per eye is inside the game's own BeginRendering; the mod's per-eye VR work is
