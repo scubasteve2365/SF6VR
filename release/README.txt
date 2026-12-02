@@ -1,4 +1,4 @@
-STREET FIGHTER 6 VR  v1.0.1
+STREET FIGHTER 6 VR  v1.0.2
 ===========================
 
 Play Street Fighter 6 offline in your VR headset: full 3D (both eyes drawn from the same moment), the HUD fixed
@@ -57,10 +57,13 @@ GENERAL
   Fighter size        30% to 400%. 100% is life size; higher makes everything bigger, lower is a tabletop arena.
   Fight camera        Follow (as on a monitor) or Steady (ignores small pans and zooms; cuts still happen).
   Smooth motion       Predict (default), Blend or Off: how the fighters are drawn between the game's 60 frames.
+  Outside fights      Headset rate (default): in World Tour and the menus the game runs at your headset's rate.
+                      60 a second: the v1.0 behaviour (some pictures shown twice, slower in World Tour).
 GRAPHICS
   Resolution          Picture sharpness per eye, in percent of what your headset asks for. Next launch.
   Screen filter       Off (default): the game's gray brush-stroke filter after a win is not drawn.
   Screen shake        Off (default): sets the game's own Screen Shake option.
+  World Tour fights 30 FPS   Off (default): holds the game's "Limit World Tour Battles to 30 FPS" option off.
   Letterbox           Off (default): no black bars while the fighters walk in before a fight.
   Picture             Auto, Steady or Panel: how this menu is shown. Auto picks for your headset software.
   Load VR baseline    Press A twice: the VR-unfriendly effects off again (ambient occlusion, reflections,
@@ -89,13 +92,15 @@ PERFORMANCE TIPS
   "Fixed" or set the limit to your headset's refresh rate, not Auto.
 - Resolution in the mod menu is the setting that matters most. The game's quality settings change little.
 - The fight logic always runs at 60 frames a second, whatever your headset's rate.
+- World Tour is heavy on the CPU in VR (every eye is drawn in full). Setting NPCs to Few in the game's
+  Graphics options may help in Metro City.
 
 
 KNOWN ISSUES
 ------------
 - Leaves on some stages (for example the cherry trees on Genbu Temple) shimmer between the eyes.
 - Some background props (signs, cars) have low resolution textures; they are like that in the game.
-- World Tour has not been tuned for VR yet. Battle Hub is online, so it is blocked.
+- World Tour runs below the headset rate on many PCs (see the performance tips). Battle Hub is online, so it is blocked.
 
 
 REPORTING A PROBLEM

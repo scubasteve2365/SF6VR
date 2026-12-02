@@ -21,7 +21,7 @@ The mod blocks the game's online features while it is installed. Capcom treats m
 
 ## Install
 
-1. Download `SF6VR_v1.0.zip` from the [releases page](https://github.com/scubasteve2365/SF6VR/releases/latest) and extract the whole zip anywhere.
+1. Download `SF6VR_v1.0.2.zip` from the [releases page](https://github.com/scubasteve2365/SF6VR/releases/latest) and extract the whole zip anywhere.
 2. Double-click `SF6VR_install.bat` and type `1`. It finds Street Fighter 6 through Steam, backs up any file it replaces, copies the mod's files and checks them.
 3. Start SteamVR (Pimax and other SteamVR headsets) or Virtual Desktop (Quest) and wait until it is ready.
 4. Launch Street Fighter 6 from Steam.
@@ -56,7 +56,7 @@ The full list with explanations is in `README.txt` inside the zip.
 
 - Leaves on some stages (for example the cherry trees on Genbu Temple) shimmer between the eyes.
 - Some background props have low resolution textures; they are like that in the game.
-- World Tour has not been tuned for VR yet. Battle Hub is online, so it is blocked.
+- World Tour runs below the headset rate on many PCs: it is heavy on the CPU in VR. Setting NPCs to Few in the game's Graphics options may help. Battle Hub is online, so it is blocked.
 
 ## Reporting a problem
 
