@@ -782,3 +782,27 @@ Training, fakehz 144 (126 pairs a second):
   rules: call sites and vtables only), a bigger reversing job.
 - Eye-fix mesh list (#2, 0.57 ms a tick in the gym): `eyefix 0` gave +1 fps; not changed (it guards against freed meshes, small gain).
 - No v1.0.3: RigB back on v1.0.2 (build 23, dinput8 bcc65bc9..., sha OK), timing probe removed from autorun.
+
+## 2026-12-03: keyboard does not reach the game in VR (World Tour name box), build 24
+
+Same game build (Steam 25071972, exe 1.0.0.34). Steve could not type his World Tour character name in VR (real keyboard or
+SteamVR keyboard). Full write-up with file:line: `games\SF6VR\notes\keyboard_vr.md`.
+- Cause (menu open verified in RigA's log; the key drop read from code, not yet seen live): REFramework's own desktop menu was
+  open all session, invisible in the headset. RigA's log 17:31:50 `Patching SetCursorPos` (only done with the menu drawn), never
+  `Removing SetCursorPos patch`. RigA's `re2_fw_config.txt` has `RememberMenuState=false`, so `REFrameworkConfig::on_config_load`
+  never applies `MenuOpen=false` and `REFramework::m_draw_ui{true}` stays. With the menu open, `REFramework::on_message` drops
+  every message (WM_KEYDOWN, WM_CHAR, WM_INPUT) whenever ImGui wants the mouse (cursor over the menu window: likely, the window is
+  4848x4216 and the menu uses a 52 px font) or the keyboard. RigB had the same: `MenuOpen=true` and the same log pattern.
+- Fix, build 24 (mod branch build6, local only):
+  1. `SF6Startup.hpp` `close_reframework_menu`: every VR start sets `RememberMenuState=true` and `MenuOpen=false` in
+     `re2_fw_config.txt`. Log `FWMENU REFramework's own menu set closed at start (was ...)` in the startup line.
+  2. `REFramework.cpp` `on_message`: while VR runs (`VR::is_hmd_active`), keyboard, text, IME and raw input messages are never
+     dropped by REFramework's menu, and `draw_ui` no longer calls `DInputHook::ignore_input` in VR. Our SF6 VR menu still blocks
+     through DInput and XInput.
+  3. Log `[SF6VR] FWMENU REFramework's own menu OPEN/closed` on change, and every 2 s while keys move `[SF6VR] KEYS to the game N
+     (text N), dropped by REFramework's menu N (text N), let through by the VR guard N; menu, guard, foreground`.
+  4. Lab commands (`mods\vr\SF6Keys.hpp`, parsed in `SF6Lab.hpp`): `fwkeys 0|1` turns the guard off/on (control), `fwmenu 0|1`
+     closes/opens REFramework's menu.
+- How SF6 reads the name box text: not verified (expect WM_CHAR; the KEYS text count will tell).
+- Lab `lab.json` `riga.logs` now also fetches `re2_fw_config.txt`.
+- Build 24 dinput8 sha256: see HANDOFF once tested. Not launched yet (Steve was playing on RigA).

@@ -41,6 +41,7 @@ extern "C" {
 #include "mods/LooseTextureLoader.hpp"
 #include "mods/PluginLoader.hpp"
 #include "mods/VR.hpp"
+#include "mods/vr/SF6Keys.hpp"
 #include "sdk/REGlobals.hpp"
 #include "sdk/Application.hpp"
 #include "sdk/SDK.hpp"
@@ -1394,10 +1395,33 @@ bool REFramework::on_message(HWND wnd, UINT message, WPARAM w_param, LPARAM l_pa
 
     ImGui_ImplWin32_WndProcHandler(wnd, message, w_param, l_param);
 
+    // SF6VR build 24: while VR runs, REFramework's own menu is invisible in the headset, so it never takes keyboard or text
+    // messages from the game (it ate the World Tour name box's keys, games\SF6VR\notes\keyboard_vr.md). Our SF6 VR menu blocks
+    // keys through DInput and XInput, not here.
+    const bool sf6vr_is_key_message = message == WM_KEYDOWN || message == WM_KEYUP || message == WM_SYSKEYDOWN ||
+        message == WM_SYSKEYUP || message == WM_CHAR || message == WM_SYSCHAR || message == WM_UNICHAR || message == WM_DEADCHAR ||
+        message == WM_IME_CHAR || message == WM_IME_COMPOSITION || message == WM_IME_STARTCOMPOSITION ||
+        message == WM_IME_ENDCOMPOSITION || message == WM_INPUT;
+    const bool sf6vr_is_char = message == WM_CHAR || message == WM_UNICHAR || message == WM_IME_CHAR;
+    const bool sf6vr_vr_running = m_game_data_initialized && VR::get() != nullptr && VR::get()->get_runtime() != nullptr &&
+        VR::get()->is_hmd_active();
+    const bool sf6vr_guard = sf6vr_is_key_message && sf6vr_vr_running && sf6vr::keys::guard.load();
+
     {
         // If the user is interacting with the UI we block the message from going to the game.
         const auto& io = ImGui::GetIO();
-        if (m_draw_ui && !m_ui_passthrough) {
+        if (m_draw_ui && !m_ui_passthrough && sf6vr_guard) {
+            ++sf6vr::keys::guarded;
+        }
+        if (m_draw_ui && !m_ui_passthrough && !sf6vr_guard) {
+            // SF6VR: count the keyboard and text messages REFramework's menu keeps from the game (lab KEYS line)
+            struct DropCount {
+                bool key, chr, armed{true};
+                ~DropCount() {
+                    if (armed && key) { ++sf6vr::keys::dropped; if (chr) ++sf6vr::keys::chars_dropped; }
+                }
+            } sf6vr_drop{sf6vr_is_key_message, sf6vr_is_char};
+
             // Fix of a bug that makes the input key down register but the key up will never register
             // when clicking on the ui while the game is not focused
             if (message == WM_INPUT && GET_RAWINPUT_CODE_WPARAM(w_param) == RIM_INPUTSINK)
@@ -1423,6 +1447,14 @@ bool REFramework::on_message(HWND wnd, UINT message, WPARAM w_param, LPARAM l_pa
                         return false;
                 }
             }
+            sf6vr_drop.armed = false; // not dropped
+        }
+    }
+
+    if (sf6vr_is_key_message) {
+        ++sf6vr::keys::passed;
+        if (sf6vr_is_char) {
+            ++sf6vr::keys::chars_passed;
         }
     }
 
@@ -1936,6 +1968,32 @@ void REFramework::preserve_main_window_position(const char* window_name) {
 void REFramework::draw_ui() {
     std::lock_guard _{m_input_mutex};
 
+    // SF6VR build 24: lab "fwmenu 0|1", and a log line when REFramework's own menu opens or closes and while keys move
+    if (const auto c = sf6vr::keys::cmd_fwmenu.exchange(-1); c >= 0) {
+        set_draw_ui(c != 0, false);
+    }
+    {
+        static int s_last_open = -1;
+        if (s_last_open != (int)m_draw_ui) {
+            s_last_open = (int)m_draw_ui;
+            spdlog::info("[SF6VR] FWMENU REFramework's own menu {}", m_draw_ui ? "OPEN (invisible in the headset; F2 closes it)" : "closed");
+        }
+        static auto s_next = std::chrono::steady_clock::now();
+        static uint64_t s_last_sum = 0;
+        const auto now = std::chrono::steady_clock::now();
+        if (now >= s_next) {
+            s_next = now + std::chrono::seconds(2);
+            const uint64_t p = sf6vr::keys::passed, d = sf6vr::keys::dropped, cp = sf6vr::keys::chars_passed,
+                cd = sf6vr::keys::chars_dropped, g = sf6vr::keys::guarded;
+            if (p + d + g != s_last_sum) {
+                s_last_sum = p + d + g;
+                spdlog::info("[SF6VR] KEYS to the game {} (text {}), dropped by REFramework's menu {} (text {}), let through by the VR guard {}; "
+                    "menu {}, guard {}, foreground {}", p, cp, d, cd, g, m_draw_ui ? "open" : "closed", sf6vr::keys::guard.load() ? "on" : "off",
+                    GetForegroundWindow() == m_wnd ? "game" : "other");
+            }
+        }
+    }
+
     ImGui::GetIO().MouseDrawCursor = m_draw_ui && REFrameworkConfig::get()->is_always_show_cursor();
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange; // causes bugs with the cursor
 
@@ -1974,7 +2032,10 @@ void REFramework::draw_ui() {
 
     auto& io = ImGui::GetIO();
 
-    if (io.WantCaptureKeyboard) {
+    // SF6VR build 24: in VR REFramework's own menu (invisible there) does not take DirectInput keys either
+    const bool sf6vr_vr_guard = sf6vr::keys::guard.load() && VR::get() != nullptr && VR::get()->get_runtime() != nullptr &&
+        VR::get()->is_hmd_active();
+    if (io.WantCaptureKeyboard && !sf6vr_vr_guard) {
         m_dinput_hook->ignore_input();
     } else {
         m_dinput_hook->acknowledge_input();

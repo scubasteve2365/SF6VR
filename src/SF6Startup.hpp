@@ -139,6 +139,48 @@ inline std::string move_reframework_menu_key(const std::filesystem::path& dir) {
     return "MENUKEY REFramework's own menu moved from Insert to F2 (Insert opens the SF6 VR menu)";
 }
 
+// Build 24: REFramework's own menu is closed and remembered at every VR start. It is invisible in the headset, and with
+// RememberMenuState=false it opened on every start (REFramework.hpp m_draw_ui{true}) and took the keyboard: Steve could not
+// type the World Tour name (RigA log 2026-12-03, games\SF6VR\notes\keyboard_vr.md). Runs before REFramework loads its config.
+inline std::string close_reframework_menu(const std::filesystem::path& dir) {
+    const auto p = dir / "re2_fw_config.txt";
+    std::string t{};
+    {
+        std::ifstream in{p, std::ios::binary};
+        if (in) {
+            std::stringstream ss{};
+            ss << in.rdbuf();
+            t = ss.str();
+        }
+    }
+    // set "key=value" on its own line; returns the old value, or "missing" when there was no such line
+    auto set_line = [&](const std::string& key, const std::string& value) -> std::string {
+        const auto k = key + "=";
+        size_t pos = (t.rfind(k, 0) == 0) ? 0 : t.find("\n" + k);
+        if (pos == std::string::npos) {
+            if (!t.empty() && t.back() != '\n') {
+                t += "\n";
+            }
+            t += k + value + "\n";
+            return "missing";
+        }
+        if (pos != 0) {
+            pos += 1;
+        }
+        auto eol = t.find_first_of("\r\n", pos);
+        if (eol == std::string::npos) {
+            eol = t.size();
+        }
+        const auto old = t.substr(pos + k.size(), eol - (pos + k.size()));
+        t.replace(pos + k.size(), old.size(), value);
+        return old;
+    };
+    const auto old_remember = set_line("REFrameworkConfig_RememberMenuState", "true");
+    const auto old_open = set_line("REFrameworkConfig_MenuOpen", "false");
+    std::ofstream{p, std::ios::binary | std::ios::trunc} << t;
+    return "FWMENU REFramework's own menu set closed at start (was RememberMenuState=" + old_remember + ", MenuOpen=" + old_open + ")";
+}
+
 // Where the mod keeps the eye size of the last VR start (written by VR.cpp once OpenXR knows it)
 inline std::filesystem::path eyesize_cache(const std::filesystem::path& dir) {
     return dir / "reframework" / "data" / "sf6vr_eyesize.txt";
@@ -269,6 +311,6 @@ inline void force_windowed_mode() {
 
     std::ofstream out{cfg, std::ios::binary | std::ios::trunc};
     out << text;
-    startup_log() = first_note + msg + "; " + move_reframework_menu_key(dir) + (eyesize_note().empty() ? "" : "; " + eyesize_note());
+    startup_log() = first_note + msg + "; " + move_reframework_menu_key(dir) + "; " + close_reframework_menu(dir) + (eyesize_note().empty() ? "" : "; " + eyesize_note());
 }
 }

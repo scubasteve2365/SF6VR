@@ -27,6 +27,7 @@
 #include <utility/Module.hpp>
 
 #include "SF6GpuTime.hpp"
+#include "SF6Keys.hpp"
 
 namespace sf6lab {
 struct Lab {
@@ -464,6 +465,12 @@ struct Lab {
                 spdlog::info("[SF6LAB] cmd alphatest {}", cmd_alphatest.load());
             } else if (l.rfind("menunav ", 0) == 0) {
                 cmd_menunav = std::stoi(l.substr(8));
+            } else if (l.rfind("fwkeys ", 0) == 0) {
+                sf6vr::keys::guard = std::stoi(l.substr(7)) != 0;
+                spdlog::info("[SF6LAB] cmd fwkeys {}", sf6vr::keys::guard.load() ? 1 : 0);
+            } else if (l.rfind("fwmenu ", 0) == 0) {
+                sf6vr::keys::cmd_fwmenu = std::stoi(l.substr(7));
+                spdlog::info("[SF6LAB] cmd fwmenu {}", sf6vr::keys::cmd_fwmenu.load());
             } else if (l.rfind("menu ", 0) == 0) {
                 cmd_menu = std::stoi(l.substr(5));
             } else if (l.rfind("syncx ", 0) == 0) {
