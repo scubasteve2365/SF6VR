@@ -1,0 +1,25 @@
+{
+  "name": "SF6VR",
+  "steam_appid": 1364780,
+  "game_dir": "E:\\SteamLibrary\\steamapps\\common\\Street Fighter 6",
+  "exe": "StreetFighter6.exe",
+  "launch": "exe",
+  "launch_timeout_s": 240,
+  "xr_runtime_json": "C:\\Program Files (x86)\\Steam\\steamapps\\common\\SteamVR\\steamxr_win64.json",
+  "log": "re2_framework_log.txt",
+  "command_file": "reframework\\data\\sf6vr_cmd.txt",
+  "_exe_note": "StreetFighter6.exe 1.0.0.34, sha256 26095ad815bca8c58205814348315f132e74a74650c63fe1b2801c752643627c, Steam build 25071972 (RigB, 2026-11-25). Protected exe plus Denuvo. RigA: E:\\SteamLibrary\\steamapps\\common\\Street Fighter 6.",
+  "_deploy_note": "REFramework loads as dinput8.dll. The build output paths are a first guess: fix them after the first build. Phase 1 deploys no AFW plugin.",
+  "deploy": [
+    {"from": "mod\\build\\bin\\SF6\\dinput8.dll", "to": "dinput8.dll"},
+    {"from": "mod\\build\\bin\\SF6\\openxr_loader.dll", "to": "openxr_loader.dll"}
+  ],
+  "riga": {
+    "drop": "\\\\STEVE-OFFICE\\VRDrop",
+    "game": "SF6VR",
+    "files": [
+      {"from": "mod\\build\\bin\\SF6\\dinput8.dll", "name": "dinput8.dll"},
+      {"from": "mod\\build\\bin\\SF6\\openxr_loader.dll", "name": "openxr_loader.dll"}
+    ]
+  }
+}

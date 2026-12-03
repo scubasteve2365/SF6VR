@@ -1,6 +1,17 @@
 # SF6VR hand-off (RigB)
 
-## Where things stand (2026-11-29, about 21:00 UTC)
+## Now (2026-12-03, about 00:30 UTC)
+
+- **v1.0.2 = build 23 is public and Latest** (2026-12-02, Steve: "publish v1.0.2"), and is on RigA. dinput8 sha256 bcc65bc9...,
+  zip f1dc3d42...29cd. Code: branch build6, tag v1.0.2. RigB runs v1.0.2. No build work since.
+- v1.0.3 attempt (lab only, branch lab-timing-v103): nothing left to win in the mod's per-eye code; the extra cost is in the game's own
+  BeginRendering. Not released, not handed off.
+- **Waiting on Steve:** (1) his World Tour play on RigA with fpsVR (Metro City NPCs Crowded vs Few, a WT street fight, "Outside fights" 60
+  a second vs Headset rate), then read `riga_logs` and `riga_fpsvr`; (2) his pick of the World Tour route (NPC density first,
+  deeper BeginRendering reversing, or alternate eye in World Tour only); (3) a Quest 3 / Virtual Desktop retest of the v1.0.1 fixes.
+- Steve is moving to a new Claude account: full state in `MIGRATION_SNAPSHOT.md` (mod repo root, branch build6, and this folder).
+
+## Earlier: where things stood (2026-11-29, about 21:00 UTC)
 
 - **Performance gate passed** (Steve, 2026-11-29, after build 10). Later phases (SF6_LATER.md) are open, one feature per build.
 - **Build 13 on RigA** (2026-11-29 night, dinput8 sha256 97512854..., branch build6): styled mod menu (SF6 palette, slanted tab
@@ -203,6 +214,8 @@ Build 10 tries 1, 2b, 2c and 4. See RE_NOTES 2026-11-29.
 Not done yet; due before the first hand-off.
 
 ## What Steve should test next
-Nothing yet: build 1 comes after his decisions.
+(Updated 2026-12-03.) v1.0.2 on RigA: World Tour Metro City walk with NPCs Crowded, then Few; one World Tour street fight (normal
+speed, smooth); "Outside fights" at "60 a second" for a minute to compare; Training/Arcade still 72 with the two new rows. fpsVR running.
+Then v1.0.2 on Quest 3 through Virtual Desktop (Steady menu fixed in the room, Recenter height, Picture saved).
 
 - Steve 2026-11-28: 144 Hz does not need testing for SF6. Test rates: 72 and 90 Hz.
