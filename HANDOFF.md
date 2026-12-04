@@ -1,6 +1,21 @@
 # SF6VR hand-off (RigB)
 
-## Now (2026-12-03, about 00:30 UTC)
+## Now (2026-12-04, about 02:20 UTC)
+
+- **Build 24 on RigA (deployed 2026-12-04 02:16 UTC, test build, not public):** keyboard now reaches the game in VR, for the World
+  Tour character name box Steve could not fill. dinput8 sha256 1c51c231c42548ec697918a93faef42f361a5919fa53b66bde7aa8bf0a770a9a.
+  Code: branch build6, local commits only (not pushed). Build 23 kept as `games\SF6VRuild\dinput8_build23.dll`.
+  Two fixes (RE_NOTES 2026-12-03, `games\SF6VR
+otes\keyboard_vr.md`): REFramework's own invisible menu forced closed at start
+  and never taking keys in VR; SF6's `via.Application` Active kept on in VR while the game window is in front (it stayed false in
+  VR, and SF6 drops keyboard input when it is false).
+- Verified on RigB: keys alone drive title -> fight, the pause menu and World Tour entry in VR; control with the fix off shows Esc
+  ignored. NOT verified: the name box itself (RigB's save already has an avatar) and the SteamVR keyboard.
+- **Waiting on Steve:** type his World Tour name in build 24 (click or Alt+Tab to the game window first). Then `riga_logs`: look for
+  `FWMENU ... set closed at start`, `[SF6VR] ACTIVE ... kept on`, and KEYS lines while he types.
+- v1.0.2 = build 23 stays public and Latest. Older waits (World Tour fpsVR run, World Tour route pick, Quest 3 retest) still open.
+
+## Before build 24 (2026-12-03, about 00:30 UTC)
 
 - **v1.0.2 = build 23 is public and Latest** (2026-12-02, Steve: "publish v1.0.2"), and is on RigA. dinput8 sha256 bcc65bc9...,
   zip f1dc3d42...29cd. Code: branch build6, tag v1.0.2. RigB runs v1.0.2. No build work since.
@@ -214,6 +229,8 @@ Build 10 tries 1, 2b, 2c and 4. See RE_NOTES 2026-11-29.
 Not done yet; due before the first hand-off.
 
 ## What Steve should test next
+Build 24 (2026-12-03): World Tour character creation, type the name with the keyboard and with the SteamVR keyboard; also check
+W/A/S/D and F move the game menus in VR. Earlier list:
 (Updated 2026-12-03.) v1.0.2 on RigA: World Tour Metro City walk with NPCs Crowded, then Few; one World Tour street fight (normal
 speed, smooth); "Outside fights" at "60 a second" for a minute to compare; Training/Arcade still 72 with the two new rows. fpsVR running.
 Then v1.0.2 on Quest 3 through Virtual Desktop (Steady menu fixed in the room, Recenter height, Picture saved).

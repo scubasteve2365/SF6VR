@@ -1295,8 +1295,74 @@ bool is_device_controller(PDEV_BROADCAST_HDR hdr, WPARAM w_param) {
 bool REFramework::on_message(HWND wnd, UINT message, WPARAM w_param, LPARAM l_param) {
     m_last_message_time = std::chrono::steady_clock::now();
 
+    // SF6VR probe: activation messages (SF6's via.Application Active stays false in VR and the game then ignores the keyboard)
+    {
+        using namespace sf6vr::keys;
+        ++msgs;
+        bool inactive_msg = false;
+        switch (message) {
+        case WM_ACTIVATE: if (LOWORD(w_param) == WA_INACTIVE) { ++act_off; inactive_msg = true; } else { ++act_on; } break;
+        case WM_ACTIVATEAPP: if (w_param == FALSE) { ++actapp_off; inactive_msg = true; } else { ++actapp_on; } break;
+        case WM_SETFOCUS: ++setfocus; break;
+        case WM_KILLFOCUS: ++killfocus; inactive_msg = true; break;
+        case WM_NCACTIVATE: if (w_param == FALSE) { ++ncact_off; } else { ++ncact_on; } break;
+        default: break;
+        }
+        if (inactive_msg && noinactive.load()) {
+            return false;
+        }
+    }
+
     if (!m_initialized) {
         return true;
+    }
+
+    // SF6VR build 24: the raw input keyboard. Raw input has one target window per device type per process; DirectInput's
+    // keyboard emulation (hidden "DIEmWin" window) can take it from the game's window, and then the game hears no keys.
+    {
+        auto keyboard_target = [](HWND& target, DWORD& flags) -> bool {
+            UINT n = 0;
+            GetRegisteredRawInputDevices(nullptr, &n, sizeof(RAWINPUTDEVICE));
+            std::vector<RAWINPUTDEVICE> rids(n);
+            if (n == 0 || GetRegisteredRawInputDevices(rids.data(), &n, sizeof(RAWINPUTDEVICE)) == (UINT)-1) {
+                return false;
+            }
+            for (UINT i = 0; i < n; ++i) {
+                if (rids[i].usUsagePage == 1 && rids[i].usUsage == 6) {
+                    target = rids[i].hwndTarget;
+                    flags = rids[i].dwFlags;
+                    return true;
+                }
+            }
+            return false;
+        };
+        auto register_keyboard = [&](DWORD flags, const char* why) {
+            HWND old_target{};
+            DWORD old_flags{};
+            const bool had = keyboard_target(old_target, old_flags);
+            char cls[64]{};
+            if (had && old_target != nullptr) {
+                GetClassNameA(old_target, cls, sizeof(cls));
+            }
+            RAWINPUTDEVICE rid{1, 6, flags, wnd};
+            const auto ok = RegisterRawInputDevices(&rid, 1, sizeof(rid));
+            spdlog::info("[SF6VR] RAWKBD {}: raw input keyboard was {} (class \"{}\", flags {:x}), now the game window with flags {:x}: {}",
+                why, had ? (old_target == wnd ? "on the game window" : "on another window") : "not registered", cls, old_flags, flags,
+                ok ? std::string{"OK"} : "FAILED " + std::to_string(GetLastError()));
+        };
+        if (const auto f = sf6vr::keys::cmd_rawkbd.exchange(-1); f >= 0) {
+            register_keyboard((DWORD)f, "lab command");
+        }
+        static auto s_next_check = std::chrono::steady_clock::now();
+        if (sf6vr::keys::rawfix.load() && std::chrono::steady_clock::now() >= s_next_check) {
+            s_next_check = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+            HWND t{};
+            DWORD fl{};
+            if (keyboard_target(t, fl) && t != wnd && m_game_data_initialized && VR::get() != nullptr &&
+                VR::get()->get_runtime() != nullptr && VR::get()->is_hmd_active()) {
+                register_keyboard(RIDEV_INPUTSINK, "VR keyboard fix");
+            }
+        }
     }
 
     bool is_mouse_moving{false};
@@ -1360,6 +1426,14 @@ bool REFramework::on_message(HWND wnd, UINT message, WPARAM w_param, LPARAM l_pa
                     is_mouse_moving = true;
                 }
             }
+            // SF6VR probe: raw input reaching the window
+            if (raw.header.dwType == RIM_TYPEKEYBOARD) {
+                ++sf6vr::keys::raw_kbd;
+            } else if (raw.header.dwType == RIM_TYPEMOUSE) {
+                ++sf6vr::keys::raw_mouse;
+            }
+        } else {
+            ++sf6vr::keys::raw_kbd_sink; // background raw input (any device)
         }
     } break;
 
@@ -1972,6 +2046,13 @@ void REFramework::draw_ui() {
     if (const auto c = sf6vr::keys::cmd_fwmenu.exchange(-1); c >= 0) {
         set_draw_ui(c != 0, false);
     }
+    if (sf6vr::keys::cmd_rawkbd.load() >= 0 || sf6vr::keys::rawfix.load()) {
+        static auto s_next_post = std::chrono::steady_clock::now();
+        if (std::chrono::steady_clock::now() >= s_next_post) {
+            s_next_post = std::chrono::steady_clock::now() + std::chrono::milliseconds(500);
+            PostMessage(m_wnd, WM_NULL, 0, 0); // the raw input change runs on the window's thread (on_message)
+        }
+    }
     {
         static int s_last_open = -1;
         if (s_last_open != (int)m_draw_ui) {
@@ -1985,11 +2066,42 @@ void REFramework::draw_ui() {
             s_next = now + std::chrono::seconds(2);
             const uint64_t p = sf6vr::keys::passed, d = sf6vr::keys::dropped, cp = sf6vr::keys::chars_passed,
                 cd = sf6vr::keys::chars_dropped, g = sf6vr::keys::guarded;
+            {
+                using namespace sf6vr::keys;
+                static uint64_t s_last_act = ~0ull;
+                const uint64_t a = act_on + act_off + actapp_on + actapp_off + setfocus + killfocus + ncact_on + ncact_off;
+                if (a != s_last_act) {
+                    s_last_act = a;
+                    spdlog::info("[SF6VR] ACTPROBE WM_ACTIVATE on {} off {}, WM_ACTIVATEAPP on {} off {}, WM_SETFOCUS {}, WM_KILLFOCUS {}, "
+                        "WM_NCACTIVATE on {} off {}, all messages {}, noinactive {}", act_on.load(), act_off.load(), actapp_on.load(),
+                        actapp_off.load(), setfocus.load(), killfocus.load(), ncact_on.load(), ncact_off.load(), msgs.load(), noinactive.load() ? 1 : 0);
+                }
+            }
             if (p + d + g != s_last_sum) {
                 s_last_sum = p + d + g;
                 spdlog::info("[SF6VR] KEYS to the game {} (text {}), dropped by REFramework's menu {} (text {}), let through by the VR guard {}; "
                     "menu {}, guard {}, foreground {}", p, cp, d, cd, g, m_draw_ui ? "open" : "closed", sf6vr::keys::guard.load() ? "on" : "off",
                     GetForegroundWindow() == m_wnd ? "game" : "other");
+                using namespace sf6vr::keys;
+                spdlog::info("[SF6VR] KEYPROBE dinput keyboard reads {} (with a key down {}, blocked {}), other dinput reads {}; raw input keyboard {}, "
+                    "mouse {}, background {}; active window {}, focus {}, iconic {}",
+                    di_calls.load(), di_nonzero.load(), di_blocked.load(), di_other_calls.load(), raw_kbd.load(), raw_mouse.load(),
+                    raw_kbd_sink.load(), GetActiveWindow() == m_wnd ? "game" : "other", GetFocus() == m_wnd ? "game" : "other", IsIconic(m_wnd) ? 1 : 0);
+                static bool s_rid_logged = false;
+                if (!s_rid_logged) {
+                    s_rid_logged = true;
+                    UINT n = 0;
+                    GetRegisteredRawInputDevices(nullptr, &n, sizeof(RAWINPUTDEVICE));
+                    std::vector<RAWINPUTDEVICE> rids(n);
+                    if (n > 0 && GetRegisteredRawInputDevices(rids.data(), &n, sizeof(RAWINPUTDEVICE)) != (UINT)-1) {
+                        for (UINT i = 0; i < n; ++i) {
+                            spdlog::info("[SF6VR] KEYPROBE raw input device registered: page {:x} usage {:x} flags {:x} target {}",
+                                rids[i].usUsagePage, rids[i].usUsage, rids[i].dwFlags, rids[i].hwndTarget == m_wnd ? "game" : (rids[i].hwndTarget ? "other" : "focus"));
+                        }
+                    } else {
+                        spdlog::info("[SF6VR] KEYPROBE no raw input devices registered by the game thread");
+                    }
+                }
             }
         }
     }

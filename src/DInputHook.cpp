@@ -4,6 +4,7 @@
 
 #include "REFramework.hpp"
 #include "DInputHook.hpp"
+#include "mods/vr/SF6Keys.hpp"
 
 using namespace std;
 
@@ -100,6 +101,22 @@ HRESULT DInputHook::get_device_state_internal(IDirectInputDevice* device, DWORD 
     }
 
     auto res = original_get_device_state(device, size, data);
+
+    // SF6VR probe: does the game read the keyboard through DirectInput, and does it see keys
+    if (size == 256) {
+        ++sf6vr::keys::di_calls;
+        if (res == DI_OK && data != nullptr) {
+            const auto* k = (const uint8_t*)data;
+            for (int i = 0; i < 256; ++i) {
+                if (k[i] & 0x80) { ++sf6vr::keys::di_nonzero; break; }
+            }
+        }
+    } else {
+        ++sf6vr::keys::di_other_calls;
+    }
+    if (m_is_ignoring_input || (s_block_keys && s_block_keys())) {
+        ++sf6vr::keys::di_blocked;
+    }
 
     // Feed keys back to the framework
     if (res == DI_OK && !m_is_ignoring_input && data != nullptr && size == 256) {

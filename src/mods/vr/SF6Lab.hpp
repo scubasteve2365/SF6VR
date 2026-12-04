@@ -468,6 +468,18 @@ struct Lab {
             } else if (l.rfind("fwkeys ", 0) == 0) {
                 sf6vr::keys::guard = std::stoi(l.substr(7)) != 0;
                 spdlog::info("[SF6LAB] cmd fwkeys {}", sf6vr::keys::guard.load() ? 1 : 0);
+            } else if (l.rfind("rawkbd ", 0) == 0) {
+                sf6vr::keys::cmd_rawkbd = std::stoi(l.substr(7), nullptr, 16);
+                spdlog::info("[SF6LAB] cmd rawkbd {:x}", sf6vr::keys::cmd_rawkbd.load());
+            } else if (l.rfind("keepactive ", 0) == 0) {
+                sf6vr::keys::keep_active = std::stoi(l.substr(11)) != 0;
+                spdlog::info("[SF6LAB] cmd keepactive {}", sf6vr::keys::keep_active.load() ? 1 : 0);
+            } else if (l.rfind("noinactive ", 0) == 0) {
+                sf6vr::keys::noinactive = std::stoi(l.substr(11)) != 0;
+                spdlog::info("[SF6LAB] cmd noinactive {}", sf6vr::keys::noinactive.load() ? 1 : 0);
+            } else if (l.rfind("rawfix ", 0) == 0) {
+                sf6vr::keys::rawfix = std::stoi(l.substr(7)) != 0;
+                spdlog::info("[SF6LAB] cmd rawfix {}", sf6vr::keys::rawfix.load() ? 1 : 0);
             } else if (l.rfind("fwmenu ", 0) == 0) {
                 sf6vr::keys::cmd_fwmenu = std::stoi(l.substr(7));
                 spdlog::info("[SF6LAB] cmd fwmenu {}", sf6vr::keys::cmd_fwmenu.load());

@@ -4011,6 +4011,32 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
         return;
     }
 
+    // SF6VR build 24: in VR SF6's via.Application Active stays false (flat it turns true once the window is in front; RigB
+    // 2026-12-03), and SF6 then ignores the keyboard although its keyboard device sees the keys (World Tour name box, menus).
+    // Keep it on before the input and game updates while VR runs and the game window is in front, so Alt+Tab still stops keys.
+    if ((hash == "UpdateHID"_fnv || hash == "UpdateBehavior"_fnv) && sf6vr::keys::keep_active.load() && get_runtime()->ready()) {
+        static const auto app_t = sdk::find_type_definition("via.Application");
+        static const auto get_active = app_t != nullptr ? app_t->get_method("get_Active") : nullptr;
+        static const auto set_active = app_t != nullptr ? app_t->get_method("set_Active") : nullptr;
+        const auto wnd = g_framework->get_window();
+        if (get_active != nullptr && set_active != nullptr && wnd != nullptr && GetForegroundWindow() == wnd) {
+            auto ctx = sdk::get_thread_context();
+            if (!get_active->call<bool>(ctx)) {
+                set_active->call<void*>(ctx, true);
+                static uint64_t s_count = 0;
+                if (s_count++ == 0) {
+                    spdlog::info("[SF6VR] ACTIVE via.Application Active was off in VR with the game window in front: kept on so the keyboard reaches the game");
+                }
+            }
+        } else if (get_active == nullptr || set_active == nullptr) {
+            static bool s_warned = false;
+            if (!s_warned) {
+                s_warned = true;
+                spdlog::warn("[SF6VR] ACTIVE via.Application get_Active/set_Active not found: keyboard in VR not fixed");
+            }
+        }
+    }
+
     switch (hash) {
         case "UpdateBehavior"_fnv: {
             // SF6VR lab: one game tick

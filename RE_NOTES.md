@@ -786,23 +786,46 @@ Training, fakehz 144 (126 pairs a second):
 ## 2026-12-03: keyboard does not reach the game in VR (World Tour name box), build 24
 
 Same game build (Steam 25071972, exe 1.0.0.34). Steve could not type his World Tour character name in VR (real keyboard or
-SteamVR keyboard). Full write-up with file:line: `games\SF6VR\notes\keyboard_vr.md`.
-- Cause (menu open verified in RigA's log; the key drop read from code, not yet seen live): REFramework's own desktop menu was
-  open all session, invisible in the headset. RigA's log 17:31:50 `Patching SetCursorPos` (only done with the menu drawn), never
-  `Removing SetCursorPos patch`. RigA's `re2_fw_config.txt` has `RememberMenuState=false`, so `REFrameworkConfig::on_config_load`
-  never applies `MenuOpen=false` and `REFramework::m_draw_ui{true}` stays. With the menu open, `REFramework::on_message` drops
-  every message (WM_KEYDOWN, WM_CHAR, WM_INPUT) whenever ImGui wants the mouse (cursor over the menu window: likely, the window is
-  4848x4216 and the menu uses a 52 px font) or the keyboard. RigB had the same: `MenuOpen=true` and the same log pattern.
-- Fix, build 24 (mod branch build6, local only):
-  1. `SF6Startup.hpp` `close_reframework_menu`: every VR start sets `RememberMenuState=true` and `MenuOpen=false` in
-     `re2_fw_config.txt`. Log `FWMENU REFramework's own menu set closed at start (was ...)` in the startup line.
-  2. `REFramework.cpp` `on_message`: while VR runs (`VR::is_hmd_active`), keyboard, text, IME and raw input messages are never
-     dropped by REFramework's menu, and `draw_ui` no longer calls `DInputHook::ignore_input` in VR. Our SF6 VR menu still blocks
-     through DInput and XInput.
-  3. Log `[SF6VR] FWMENU REFramework's own menu OPEN/closed` on change, and every 2 s while keys move `[SF6VR] KEYS to the game N
-     (text N), dropped by REFramework's menu N (text N), let through by the VR guard N; menu, guard, foreground`.
-  4. Lab commands (`mods\vr\SF6Keys.hpp`, parsed in `SF6Lab.hpp`): `fwkeys 0|1` turns the guard off/on (control), `fwmenu 0|1`
-     closes/opens REFramework's menu.
-- How SF6 reads the name box text: not verified (expect WM_CHAR; the KEYS text count will tell).
-- Lab `lab.json` `riga.logs` now also fetches `re2_fw_config.txt`.
-- Build 24 dinput8 sha256: see HANDOFF once tested. Not launched yet (Steve was playing on RigA).
+SteamVR keyboard). Write-up with file:line: `games\SF6VR
+otes\keyboard_vr.md`. Two causes, both fixed, verified on RigB.
+
+**Cause 1: REFramework's own menu open and invisible.** RigA's log (17:31:50) `Patching SetCursorPos` with no removal; RigA's
+`re2_fw_config.txt` `RememberMenuState=false`, so `REFrameworkConfig::on_config_load` never applies `MenuOpen=false` and
+`REFramework::m_draw_ui{true}` stays. While open, `REFramework::on_message` drops keyboard, text and raw input messages whenever
+ImGui wants the mouse or keyboard.
+- Fix: `SF6Startup.hpp` `close_reframework_menu` sets `RememberMenuState=true`, `MenuOpen=false` at every VR start. RigB run
+  (config set like RigA's first): startup line `FWMENU REFramework's own menu set closed at start (was RememberMenuState=false,
+  MenuOpen=true)`, then `FWMENU ... closed` 1.6 s after start. Plus `REFramework.cpp` `on_message`: while VR runs, REFramework's menu
+  never drops keyboard, text, IME or raw input messages, and `draw_ui` skips `DInputHook::ignore_input` in VR.
+- With fix 1 alone the keys reached the window (`KEYS to the game 51 (text 4), dropped 0`) but SF6 still ignored them
+  (title screen stayed; the pad worked).
+
+**Cause 2: SF6's `via.Application` Active stays false in VR.** Lab Lua probe (`tools\sf6_kbd_probe.lua`, lab only):
+- SF6 reads the keyboard through DirectInput `GetDeviceState` (about 240 reads a second, key-down data seen). Its raw input
+  keyboard registration sits on DirectInput's hidden `DIEmWin` window (page 1 usage 6, flags 0x100); moving it to the game window
+  (lab `rawkbd 100`) did not help and stopped the DirectInput reads, so raw input is not the path.
+- `via.hid.Keyboard` `get_Device()/get_MergedDevice()` `get_AnyKeyDown` turns true on each key press in VR: SF6's own keyboard
+  device sees the keys.
+- `via.Application` `get_HasFocus` true, `get_Active` **false** in VR all the time. Flat (openxr_loader.dll renamed, mod loaded)
+  Active went true at the first key press with the window in front and stayed true. In VR the foreground window is the game in
+  300 of 300 samples, WM_ACTIVATE/WM_ACTIVATEAPP/WM_SETFOCUS arrive normally (ACTPROBE), `set_Active` is never called through the
+  managed method, yet Active is back to false within a frame after setting it true from BeginRendering. Who clears it is not known
+  (native; not chased: a write watchpoint would mean debug registers in a protected exe).
+- `set_Active(true)` before UpdateHID / UpdateBehavior / UpdateGUI (main thread): Active stays true and F moved main menu ->
+  Fighting Ground -> Versus.
+- Fix: `VR::on_pre_application_entry` (`mods\VR.cpp`): before UpdateHID and UpdateBehavior, while the OpenXR runtime is ready and
+  the game window is the foreground window, `set_Active(true)` when `get_Active()` is false. Log once
+  `[SF6VR] ACTIVE via.Application Active was off in VR with the game window in front: kept on so the keyboard reaches the game`.
+  Lab `keepactive 0|1` (default 1).
+
+**Verified on RigB (build 24, dinput8 sha256 1c51c231c42548ec697918a93faef42f361a5919fa53b66bde7aa8bf0a770a9a), VR, null driver:**
+- `to_game.py` with keys only (no pad): title, offline pick, main menu, Fighting Ground, into a Luke vs Jamie fight
+  (`evidence\SF6VR6-12-0324j_training.jpg`).
+- Control in the fight: `keepactive 0` then Esc: no pause menu; `keepactive 1` then Esc: Pause Menu opens
+  (`b24k_control.jpg`). Pause -> Return to Mode Select -> main menu -> World Tour, all by keyboard, into the gym (`b24n*.jpg`).
+- NOT verified: the World Tour name box itself (RigB's save already has its avatar, so the game does not ask for a name), and
+  the SteamVR keyboard. The text messages (WM_CHAR) reach the game window (KEYS text count rises). Handed to RigA for Steve.
+- Lab-only probes left in the build, all off or log-only for players: KEYS/KEYPROBE/ACTPROBE log lines (only when keys or
+  activation messages happen), lab commands `fwkeys`, `fwmenu`, `rawkbd`, `rawfix`, `noinactive`, `keepactive`.
+- `lab.json` `riga.logs` now also fetches `re2_fw_config.txt`. Lab tools: `tools\sf6_kbd_probe.lua`, `tools\win_state.py`,
+  `tools\cursor_to.py`.
