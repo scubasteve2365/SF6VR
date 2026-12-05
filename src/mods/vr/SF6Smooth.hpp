@@ -71,30 +71,74 @@ struct Smooth {
             enabled = false;
             return;
         }
+        flow_method = m;
         g_hookman.add(m,
-            [this](std::vector<uintptr_t>&, std::vector<sdk::RETypeDefinition*>&, uintptr_t) {
-                return on_flow_update() ? HookManager::PreHookResult::CALL_ORIGINAL : HookManager::PreHookResult::SKIP_ORIGINAL;
+            [this](std::vector<uintptr_t>& args, std::vector<sdk::RETypeDefinition*>&, uintptr_t) {
+                if (args.size() >= 2) {
+                    flow_this = (void*)args[1];
+                }
+                last_ran = on_flow_update();
+                return last_ran ? HookManager::PreHookResult::CALL_ORIGINAL : HookManager::PreHookResult::SKIP_ORIGINAL;
             },
-            [](uintptr_t&, sdk::RETypeDefinition*, uintptr_t) {});
+            [this](uintptr_t&, sdk::RETypeDefinition*, uintptr_t) { after_flow_update(); });
         spdlog::info("[SF6VR] SMOOTH hooked app.BattleFlow.Update (the fight's per-frame update)");
+    }
+
+    // ---- catch-up (build 25, not verified in a headset or on RigB) ----
+    // In World Tour street fights (Metro City) the game ticks below 60 a second in VR (RigA 2026-12-04: 36-43 ticks, so the
+    // fight ran at 60-70 % speed: one fight frame per tick). When the real-time credit says the fight is a frame or more
+    // behind after this tick's fight frame, the fight update runs once more on the same tick (at most 2 fight frames a tick,
+    // so full speed down to 30 ticks a second). Setting fight_catchup (sf6vr.ini), lab "catchup 0|1".
+    std::atomic<bool> catchup{true};
+    std::atomic<uint64_t> flow_extra{0};
+    sdk::REMethodDefinition* flow_method{nullptr};
+    void* flow_this{nullptr};
+    bool last_ran{false};
+    bool in_extra{false};
+
+    void after_flow_update() {
+        if (in_extra || !last_ran || !catchup.load() || flow_method == nullptr || flow_this == nullptr) {
+            return;
+        }
+        if (credit < 0.9) {
+            return;
+        }
+        credit -= 1.0;
+        frac = 0.0; // two fight frames this tick: no half-frame guess
+        in_extra = true;
+        flow_method->call<void*>(sdk::get_thread_context(), flow_this);
+        in_extra = false;
+        ++flow_extra;
     }
 
     // true = run the fight frame this tick
     bool on_flow_update() {
+        if (in_extra) {
+            return true; // the catch-up call itself
+        }
         const auto now = std::chrono::steady_clock::now();
         ++flow_calls;
         last_flow = now;
-        if (!active.load()) {
+        const bool catching_up = catchup.load();
+        if (!active.load() && !catching_up) {
             credit = 0.0;
             last_call_time = now;
             return true;
         }
-        // real-time credit: 60 fight frames a second. A long gap (load, pause) adds at most one frame.
+        // real-time credit: 60 fight frames a second. A long gap (load, pause) adds at most one frame (2.5 with catch-up,
+        // so 30-60 ticks a second can still owe two frames a tick).
         double dt = std::chrono::duration<double>(now - last_call_time).count();
         last_call_time = now;
-        credit += std::min(dt * 60.0, 1.25);
-        if (credit > 2.0) {
-            credit = 2.0;
+        credit += std::min(dt * 60.0, catching_up ? 2.5 : 1.25);
+        const double cap = catching_up ? 3.0 : 2.0;
+        if (credit > cap) {
+            credit = cap;
+        }
+        if (!active.load()) {
+            // build 1 pacing (60 ticks): never hold, only count for catch-up
+            credit = std::max(credit - 1.0, -1.0);
+            frac = 0.0;
+            return true;
         }
         // Run when at least most of a frame is due; the 0.1 margin absorbs tick jitter at 72 (0.833 a tick) so the
         // pattern stays 5 of 6 instead of drifting.
@@ -521,15 +565,17 @@ struct Smooth {
 
     // 5 s report line (from the lab's report)
     void report(double span) {
-        static uint64_t s_calls{0}, s_held{0}, s_filled{0};
-        const auto c = flow_calls.load(), h = flow_held.load();
+        static uint64_t s_calls{0}, s_held{0}, s_filled{0}, s_extra{0};
+        const auto c = flow_calls.load(), h = flow_held.load(), x = flow_extra.load();
         if (c == s_calls) {
             return;
         }
         spdlog::info("[SF6VR] SMOOTH {}: fight updates {:.1f}/s run, {:.1f}/s held; poses {:.1f}/s (mode {}) ({:.3f} ms each), {} fighters, jump cuts skipped {}",
             active.load() ? "on" : "off", (double)((c - s_calls) - (h - s_held)) / span, (double)(h - s_held) / span,
             (double)(filled - s_filled) / span, mode.load() == 2 ? "Blend" : "Predict", fill_n > 0 ? fill_us_sum / fill_n / 1000.0 : 0.0, fighters.size(), skipped_teleport);
-        s_calls = c; s_held = h; s_filled = filled;
+        spdlog::info("[SF6VR] CATCHUP {}: extra fight updates {:.1f}/s (fight frames {:.1f}/s in all)", catchup.load() ? "on" : "off",
+            (double)(x - s_extra) / span, (double)((c - s_calls) - (h - s_held) + (x - s_extra)) / span);
+        s_calls = c; s_held = h; s_filled = filled; s_extra = x;
         fill_us_sum = 0.0; fill_n = 0;
     }
 };

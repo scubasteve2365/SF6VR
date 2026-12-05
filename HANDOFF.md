@@ -1,5 +1,17 @@
 # SF6VR hand-off (RigB)
 
+## Now (2026-12-05, about 01:30 UTC)
+
+- **Build 24 worked for Steve:** he typed his name, finished the gym and walked Metro City. His report: Metro City walking is
+  slow-ish (43-55 pairs a second at 72 Hz), the Metro City street fight runs in slow motion (36-43 fight frames a second, game
+  CPU bound below 60 ticks), and the gym window light glares and flickers. Numbers: RE_NOTES 2026-12-04 evening.
+- **Build 25 is a bank build, built, not tested, not deployed, not handed off** (Steve: build only, Wo Long has RigB).
+  `games\SF6VRuild\dinput8_build25_bank.dll`, sha256 4891156c...9984; `games\SF6VRuild\dinput8.dll` is still build 24.
+  Two changes, each with a setting and lab command: "Slow fights" Catch up (two fight frames on a tick when the fight falls
+  behind real time; `catchup 0|1`), and light shafts hidden in VR (`light_shafts`, `lightshaft 0|1`).
+- **Next RigB slot (when Steve frees it):** deploy build 25, Metro City street fight with catchup 0 and 1, gym window view with
+  lightshaft 0 and 1, then hand off as build 25 only if proven.
+
 ## Now (2026-12-04, about 02:20 UTC)
 
 - **Build 24 on RigA (deployed 2026-12-04 02:16 UTC, test build, not public):** keyboard now reaches the game in VR, for the World

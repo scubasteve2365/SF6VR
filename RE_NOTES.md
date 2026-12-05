@@ -829,3 +829,41 @@ ImGui wants the mouse or keyboard.
   activation messages happen), lab commands `fwkeys`, `fwmenu`, `rawkbd`, `rawfix`, `noinactive`, `keepactive`.
 - `lab.json` `riga.logs` now also fetches `re2_fw_config.txt`. Lab tools: `tools\sf6_kbd_probe.lua`, `tools\win_state.py`,
   `tools\cursor_to.py`.
+
+## 2026-12-04 evening: Steve's World Tour run on build 24 (RigA), and build 25 (bank build, not tested)
+
+Same game build. Steve made his character (typing worked) and played the gym and Metro City. His log
+`evidence\SF6VR\2026-12-04\riga_20261204_195546_re2_framework_log.txt` (19:43 to 19:52 his time), fpsVR
+`evidence\SF6VR\2026-12-04\fpsvr\History_1796413420.json` (same run: Pimax Dream Air 72 Hz, RTX 5090, Ultra 9 285K,
+render 4848x4216; CPU frame time avg 16.2 ms, GPU 10.5 ms, 10043 of 39574 frames reprojected).
+
+| Scene (his run) | Pairs a second | Fight frames a second | Notes |
+|---|---|---|---|
+| Gym tutorial fights | 65-71 | 60.0 (10/s held) | smooth motion works, FIGHT fired |
+| Metro City walking | 43-55 | - | late pairs 50-124 per 20 s, CPU bound |
+| Metro City street fight | 36-43 | **32-43**, 0 held | FIGHT fired, smooth on, fight ran at 60-70 % speed |
+
+- Why the street fight is slow: SF6 runs one fight frame per game tick (feasibility 2026-11-25). In Metro City the game only
+  ticks 36-43 times a second in VR (render-side CPU bound, RE_NOTES 2026-12-01), so the fight gets 36-43 frames a second. The
+  fight hook is not missing (FIGHT started fired, app.BattleFlow.Update is the WT fight's update too).
+- Build 25 fix 1, "Slow fights" (GENERAL menu row, sf6vr.ini `fight_catchup`, default 1 Catch up, lab `catchup 0|1`):
+  `SF6Smooth.hpp` keeps the 60-a-second real-time credit in every fight; when a fight frame has run and the credit still owes a
+  frame, the post-hook calls app.BattleFlow.Update once more on the same tick (at most 2 fight frames a tick: full speed down
+  to 30 ticks a second). The per-call credit cap rises from 1.25 to 2.5 and the total cap from 2 to 3 with catch-up on, so
+  36 ticks a second can earn 1.67 frames a tick. Log `[SF6VR] CATCHUP on: extra fight updates N/s (fight frames N/s in all)`
+  every 5 s next to the SMOOTH line. NOT verified: whether calling BattleFlow.Update twice in one tick is safe (re-entry
+  through HookManager, fight state, animation), and how it looks.
+- Gym "flicker and light issues": Steve's snapshots `evidence\SF6VR\2026-12-04\snap_1796431534_pair.jpg` (gym, looking at
+  the windows: a big white glare around the window light, larger and placed differently in each eye) and
+  `snap_1796431638_pair.jpg` (gym fight: lighting looks the same in both eyes; the extra ceiling lamp in the right eye is only
+  its wider view to the right). REFramework already turns volumetrics (TransparentBufferQuality NONE, logged) and lens flares
+  off. Likely cause, not verified: the game's light shafts (via.render.LightShaft, screen-space sun rays from the windows),
+  which depend on where the sun sits on each eye's screen. Bloom and auto exposure are the other candidates.
+- Build 25 fix 2 (no menu row: GRAPHICS is full; sf6vr.ini `light_shafts`, default 0 hide, lab `lightshaft 0|1`): every 2 s
+  in VR, every via.render.LightShaft in the scene gets Enabled false (only the ones the mod turned off are turned back on).
+  Log `[SF6VR] LIGHTSHAFT N light shafts in the scene, N hidden now (VR)`. NOT verified (count could be 0 if the glare is
+  bloom).
+- Build 25 dinput8 sha256 4891156c3b5a25fef726ab7dfd2eb968683504144f00ff758af97e9af3119984, kept as
+  `games\SF6VR\build\dinput8_build25_bank.dll` (not deployed: Steve asked for build only, Wo Long has RigB). Test plan for the
+  next RigB slot: Metro City street fight with `catchup 0` vs `1` (fight frames per second, the fight clock against a wall
+  clock, crashes), gym window view with `lightshaft 0` vs `1` (eye snapshots, LIGHTSHAFT count).

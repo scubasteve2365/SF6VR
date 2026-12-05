@@ -44,6 +44,8 @@ struct Settings {
     int win_filter{0};
     int full_textures{1};
     int picture{0};                 // build 17: 0 Auto (by runtime), 1 Steady (drawn into the eye images), 2 Panel (own quad layer)
+    int light_shafts{0};            // build 25: 0 hide the game's light shafts in VR (screen-space sun rays, gym glare), 1 show
+    int fight_catchup{1};           // build 25: 1 Catch up (two fight frames on a tick when the game ticks below 60), 0 Off
     int world_pacing{1};            // v1.0.2: 1 Headset rate (outside fights the game ticks at the headset rate, no repeats), 0 build 1 pacing everywhere
     int wt_battle_limit{0};         // v1.0.2: 0 Off (the game's "Limit World Tour Battles to 30 FPS" held off), 1 the game's own setting
     int screen_shake{0};            // build 16: 0 Off (the game's Screen Shake option held off), 1 On
@@ -71,7 +73,7 @@ struct Settings {
         }
         auto f = [&](const char* k, float& v) { if (kv.count(k)) v = std::stof(kv[k]); };
         auto i = [&](const char* k, int& v) { if (kv.count(k)) v = std::stoi(kv[k]); };
-        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); i("screen_shake", screen_shake); i("world_pacing", world_pacing); i("wt_battle_limit", wt_battle_limit); i("picture", picture); f("world_scale", world_scale);
+        i("resolution_pct", resolution_pct); i("hud_mode", hud_mode); i("smooth_motion", smooth_motion); i("win_filter", win_filter); i("fight_camera", fight_camera); i("click_volume", click_volume); i("letterbox", letterbox); i("screen_shake", screen_shake); i("world_pacing", world_pacing); i("fight_catchup", fight_catchup); i("light_shafts", light_shafts); i("wt_battle_limit", wt_battle_limit); i("picture", picture); f("world_scale", world_scale);
         f("hud_size", hud_size); f("hud_x", hud_x); f("hud_y", hud_y); f("hud_dist", hud_dist);
         f("menu_size", menu_size); f("menu_x", menu_x); f("menu_y", menu_y); f("menu_dist", menu_dist);
     }
@@ -80,7 +82,7 @@ struct Settings {
         std::error_code ec{};
         std::filesystem::create_directories(path().parent_path(), ec);
         std::ofstream out{path(), std::ios::trunc};
-        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nscreen_shake=" << screen_shake << "\nworld_pacing=" << world_pacing << "\nwt_battle_limit=" << wt_battle_limit << "\npicture=" << picture << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
+        out << "resolution_pct=" << resolution_pct << "\nhud_mode=" << hud_mode << "\nwin_filter=" << win_filter << "\nfight_camera=" << fight_camera << "\nclick_volume=" << click_volume << "\nletterbox=" << letterbox << "\nscreen_shake=" << screen_shake << "\nworld_pacing=" << world_pacing << "\nfight_catchup=" << fight_catchup << "\nlight_shafts=" << light_shafts << "\nwt_battle_limit=" << wt_battle_limit << "\npicture=" << picture << "\nsmooth_motion=" << smooth_motion << "\nworld_scale=" << world_scale
             << "\nhud_size=" << hud_size << "\nhud_x=" << hud_x << "\nhud_y=" << hud_y << "\nhud_dist=" << hud_dist
             << "\nmenu_size=" << menu_size << "\nmenu_x=" << menu_x << "\nmenu_y=" << menu_y << "\nmenu_dist=" << menu_dist << "\n";
     }
@@ -302,6 +304,11 @@ struct Menu {
                 [this]() { return std::string{s.world_pacing == 1 ?
                     "Headset rate: in World Tour and the menus the game runs at your headset's rate, so walking and the camera are smooth and it costs less. Fights keep their own 60 a second." :
                     "60 a second: the game runs 60 times a second everywhere and some pictures are shown twice (the v1.0 behaviour). Slower in World Tour."}; });
+            choice("Slow fights", [this]() { return std::string{s.fight_catchup == 1 ? "Catch up" : "Off"}; },
+                [this](int) { s.fight_catchup = 1 - s.fight_catchup; changed("slow fights"); },
+                [this]() { return std::string{s.fight_catchup == 1 ?
+                    "Catch up: when the game can't keep up 60 frames a second (World Tour street fights in a busy area), the fight runs two of its frames on one picture now and then, so it keeps its normal speed. Motion is less smooth there." :
+                    "Off: the fight runs one frame per game frame, so when the game drops below 60 the fight plays in slow motion (the v1.0.2 behaviour)."}; });
         } else if (t == 1) { // GRAPHICS
             r.push_back({"Resolution", Value, [this]() { return std::to_string(s.resolution_pct) + "%"; },
                 [this](int d) { s.resolution_pct = std::clamp((int)std::lround(s.resolution_pct / 5.0) * 5 + 5 * d, 50, 200); if (apply_resolution) apply_resolution(s.resolution_pct); changed("resolution"); },

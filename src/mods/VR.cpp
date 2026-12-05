@@ -4106,6 +4106,62 @@ void VR::on_pre_application_entry(void* entry, const char* name, size_t hash) {
                 // (Fighting Ground and World Tour street fights alike).
                 if (const int c = lab.cmd_worldpace.exchange(-1); c >= 0) { sf6vr::Menu::get().s.world_pacing = c != 0 ? 1 : 0; }
                 if (const int c = lab.cmd_wt30.exchange(-1); c >= 0) { sf6vr::Menu::get().s.wt_battle_limit = c != 0 ? 1 : 0; }
+                if (const int c = lab.cmd_catchup.exchange(-1); c >= 0) { sf6vr::Menu::get().s.fight_catchup = c != 0 ? 1 : 0; }
+                sm.catchup = sf6vr::Menu::get().s.fight_catchup == 1; // build 25: World Tour fights below 60 ticks keep full speed
+                // build 25 (not verified): the game's light shafts (via.render.LightShaft, screen-space sun rays) hidden in VR.
+                // Steve's gym snapshots (RigA 2026-12-04) show a big glare from the windows that differs between the eyes and
+                // flickers. Setting light_shafts (sf6vr.ini, 0 hide = default), lab "lightshaft 0|1". Checked every 2 s.
+                if (const int c = lab.cmd_lightshaft.exchange(-1); c >= 0) { sf6vr::Menu::get().s.light_shafts = c != 0 ? 1 : 0; }
+                {
+                    static auto s_next = std::chrono::steady_clock::now();
+                    static std::unordered_set<void*> s_hidden{};
+                    static int s_last_found = -1, s_last_changed = -1;
+                    const auto now = std::chrono::steady_clock::now();
+                    if (now >= s_next) {
+                        s_next = now + std::chrono::seconds(2);
+                        const bool hide = sf6vr::Menu::get().s.light_shafts == 0 && is_hmd_active();
+                        static auto scene_t = sdk::find_type_definition("via.Scene");
+                        static auto ls_t = sdk::find_type_definition("via.render.LightShaft");
+                        static auto find_m = scene_t != nullptr ? scene_t->get_method("findComponents(System.Type)") : nullptr;
+                        static auto get_en = ls_t != nullptr ? ls_t->get_method("get_Enabled") : nullptr;
+                        static auto set_en = ls_t != nullptr ? ls_t->get_method("set_Enabled") : nullptr;
+                        static bool s_warned = false;
+                        auto scene = sdk::get_current_scene();
+                        if (ls_t == nullptr || find_m == nullptr || get_en == nullptr || set_en == nullptr) {
+                            if (!s_warned) {
+                                s_warned = true;
+                                spdlog::warn("[SF6VR] LIGHTSHAFT via.render.LightShaft or its Enabled property not found: light shafts left as they are");
+                            }
+                        } else if (scene != nullptr && (hide || !s_hidden.empty())) {
+                            auto ctx = sdk::get_thread_context();
+                            auto arr = find_m->call<sdk::SystemArray*>(ctx, scene, ls_t->get_runtime_type());
+                            int found = 0, changed = 0;
+                            if (arr != nullptr) {
+                                for (auto c : *arr) {
+                                    if (c == nullptr) continue;
+                                    ++found;
+                                    const bool on = get_en->call<bool>(ctx, c);
+                                    if (hide && on) {
+                                        set_en->call<void*>(ctx, c, false);
+                                        s_hidden.insert((void*)c);
+                                        ++changed;
+                                    } else if (!hide && !on && s_hidden.contains((void*)c)) {
+                                        set_en->call<void*>(ctx, c, true);
+                                        ++changed;
+                                    }
+                                }
+                            }
+                            if (!hide) {
+                                s_hidden.clear();
+                            }
+                            if (changed > 0 || found != s_last_found) {
+                                spdlog::info("[SF6VR] LIGHTSHAFT {} light shafts in the scene, {} {}", found, changed, hide ? "hidden now (VR)" : "shown again");
+                                s_last_found = found;
+                                s_last_changed = changed;
+                            }
+                        }
+                    }
+                }
                 const bool fight_now = sm.fight_running();
                 if (fight_now != lab.in_fight.load()) {
                     spdlog::info("[SF6VR] FIGHT {}", fight_now ? "started (fight pacing)" : "over (outside-fight pacing)");

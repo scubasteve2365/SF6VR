@@ -82,7 +82,7 @@ struct Lab {
     // world_pace: menu "Outside fights" (sf6vr.ini world_pacing), lab "worldpace 0|1".
     std::atomic<bool> in_fight{false};
     std::atomic<bool> world_pace{true};
-    std::atomic<int> cmd_worldpace{-1}, cmd_wt30{-1};
+    std::atomic<int> cmd_worldpace{-1}, cmd_wt30{-1}, cmd_catchup{-1}, cmd_lightshaft{-1};
     std::atomic<float> fake_hz{0.0f};
     std::mutex skip_mtx{};
     std::vector<std::string> chain_skip{};
@@ -524,6 +524,12 @@ struct Lab {
             } else if (l.rfind("smoothmode ", 0) == 0) {
                 cmd_smode = std::stoi(l.substr(11));
                 spdlog::info("[SF6LAB] cmd smoothmode {}", cmd_smode.load());
+            } else if (l.rfind("lightshaft ", 0) == 0) {
+                cmd_lightshaft = std::stoi(l.substr(11));
+                spdlog::info("[SF6LAB] cmd lightshaft {}", cmd_lightshaft.load());
+            } else if (l.rfind("catchup ", 0) == 0) {
+                cmd_catchup = std::stoi(l.substr(8));
+                spdlog::info("[SF6LAB] cmd catchup {}", cmd_catchup.load());
             } else if (l.rfind("smooth ", 0) == 0) {
                 cmd_smooth = std::stoi(l.substr(7));
                 spdlog::info("[SF6LAB] cmd smooth {}", cmd_smooth.load());
