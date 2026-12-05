@@ -1,6 +1,17 @@
 # SF6VR hand-off (RigB)
 
-## Now (2026-12-05, about 01:30 UTC)
+## Now (2026-12-05, about 08:05 UTC)
+
+- **Build 25 is on RigA** (receipt deployed), sha256 4891156c3b5a25fef726ab7dfd2eb968683504144f00ff758af97e9af3119984,
+  `games\SF6VR\build\dinput8.dll` (also `dinput8_build25_bank.dll`). Mod commits local only (branch build6).
+- Proven on RigB (RE_NOTES 2026-12-05): World Tour fight (Avatar spar) slowed to 42 ticks a second runs 42 fight frames a second
+  with "Slow fights" Off and 60 with Catch up, by the game's own stage timer; holds to about 30 ticks. 72 Hz Versus unchanged.
+  Stereo script clean. Light shafts hide and show with no crash; effect on the gym glare not verified.
+- Not done: starting a Metro City street fight by script (R did nothing). Smooth motion finds 0 fighters in World Tour fights,
+  so held frames at 72 are not filled there: next candidate fix.
+- RigB released, SteamVR closed.
+
+## Earlier (2026-12-05, about 01:30 UTC)
 
 - **Build 24 worked for Steve:** he typed his name, finished the gym and walked Metro City. His report: Metro City walking is
   slow-ish (43-55 pairs a second at 72 Hz), the Metro City street fight runs in slow motion (36-43 fight frames a second, game
@@ -241,6 +252,9 @@ Build 10 tries 1, 2b, 2c and 4. See RE_NOTES 2026-11-29.
 Not done yet; due before the first hand-off.
 
 ## What Steve should test next
+Build 25 (2026-12-05): a Metro City street fight (should now run at normal speed even when Metro City is slow; mod menu GENERAL
+"Slow fights" Off brings the old slow motion back for comparison), and the gym window light (glare or flicker still there?).
+Also: does a World Tour fight look smooth or slightly stuttery at 72 (smooth motion does not fill World Tour fights yet).
 Build 24 (2026-12-03): World Tour character creation, type the name with the keyboard and with the SteamVR keyboard; also check
 W/A/S/D and F move the game menus in VR. Earlier list:
 (Updated 2026-12-03.) v1.0.2 on RigA: World Tour Metro City walk with NPCs Crowded, then Few; one World Tour street fight (normal

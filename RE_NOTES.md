@@ -867,3 +867,43 @@ render 4848x4216; CPU frame time avg 16.2 ms, GPU 10.5 ms, 10043 of 39574 frames
   `games\SF6VR\build\dinput8_build25_bank.dll` (not deployed: Steve asked for build only, Wo Long has RigB). Test plan for the
   next RigB slot: Metro City street fight with `catchup 0` vs `1` (fight frames per second, the fight clock against a wall
   clock, crashes), gym window view with `lightshaft 0` vs `1` (eye snapshots, LIGHTSHAFT count).
+
+## 2026-12-05 00:00 local: build 25 tested on RigB, handed to RigA
+
+Same game build (Steam 25071972, exe 1.0.0.34). Build 25 dinput8 sha256 4891156c3b5a25fef726ab7dfd2eb968683504144f00ff758af97e9af3119984
+(`games\SF6VR\build\dinput8.dll`). Evidence: `evidence\SF6VR\2026-12-04\b25_*.jpg`, `ls_*.jpg`.
+
+- World Tour street fight could not be started by script: "Press R while nearby someone you'd like to fight" did nothing
+  with keyboard R (200-600 ms holds, next to several NPCs) or pad RB. Not solved; keys W/A/S/D/F work there.
+- Used Avatar Arcade > Spar with a Master instead (World Tour fight, offline vs CPU, alley stage). Careful: on the Avatar Room
+  screen R swaps to Random Avatar Match, which is online. Never press R there.
+- To copy RigA's Metro City case (game ticking below 60 while MaxFps stays at the headset rate) a lab-only Lua,
+  `games\SF6VR\tools\sf6_stall.lua`, busy-waits N ms in UpdateBehavior (command file `reframework\data\stall_cmd.txt`). It was
+  removed from autorun after the test.
+
+| Case (Avatar spar, 72 Hz headset) | Game ticks/s | Fight frames/s (mod count) | Game's stage_timer per s | Extra updates/s |
+|---|---|---|---|---|
+| No stall, catch-up on | 71.9 | 59.9 (12/s held) | - | 0.0 |
+| Stall 14 ms, catch-up off | 41.7-42.0 | 41.7-42.0 | **42.0** (1391 to 1729 in 8.05 s) | 0 |
+| Stall 14 ms, catch-up on | 41.1-41.8 | 59.9-60.1 | **59.9** (534 to 1014 in 8.02 s) | 18.2-18.8 |
+| Stall 24 ms, catch-up on | 29.3-30.2 | 58.6-59.8 | - | 29.3-29.6 |
+
+- Verified: catch-up brings the World Tour fight back to real time from 42 ticks a second down to about 30, measured by the
+  game's own stage timer (gBattle.Game stage_timer, read by `sf6_probe.lua` dump). No crash in about 3 minutes of fights with
+  catch-up switched on and off live, round end, continue screen and rematch fine. How it looks in a headset: not verified.
+- Smooth motion in World Tour fights: SMOOTH lines show `poses 0.0/s, 0 fighters` in the Avatar spar, so the pose fill finds no
+  fighters there (Versus: 2 fighters). At 72 the held frames (12/s) are not filled in World Tour fights. Not fixed; next item.
+- Versus forced to MaxFps 40 (lab `maxfps 40`): the game itself ran 2 fight frames per tick, 80 fight frames a second, round
+  timer 1.33x fast, with catch-up off and on alike (catch-up added 0). Same in the Avatar spar at MaxFps 40. So SF6 sizes its
+  fight step from MaxFps, not real time: below the target it runs 1 frame a tick (slow), with a low MaxFps it rounds up (fast).
+  The mod never sets MaxFps under 60 for players, so this only matters to lab tests: use the stall script, not `maxfps`.
+- Versus at 72 (no stall): CATCHUP on, extra 0.0/s, 60.0 fight frames/s: zero difference from build 24.
+- Light shafts: Metro City Downtown (Versus) has 4 via.render.LightShaft, all hidden and shown again on command, no crash
+  (log `LIGHTSHAFT 4 light shafts in the scene, 4 shown again`). Result screen A/B (`ls_hide.jpg`, `ls_show.jpg`, diff
+  `ls_diff.jpg`): no visible change, only UI pulse and breathing. Whether it removes the gym window glare: not verified (the
+  gym is the World Tour prologue, not reachable on RigB's save).
+- Metro City walking on RigB: 56.8-57.3 pairs a second at 72 Hz.
+- Stereo by script (`stereo_check.py`, Avatar spar, snap_1796446842): 49 patches, vertical shift 0 px, horizontal -4 to -72 px
+  (near objects shift more), both eyes from one tick (pairs with eyes from different ticks 0 in every SF6LAB line).
+- Handed to RigA as build 25 (receipt deployed 2026-12-05 00:01). A second hand-off of the same files followed by mistake with
+  the note "x" (same sha256, deployed 00:01:30); nothing changed on RigA from it.
