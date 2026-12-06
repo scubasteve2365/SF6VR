@@ -820,7 +820,7 @@ ImGui wants the mouse or keyboard.
 
 **Verified on RigB (build 24, dinput8 sha256 1c51c231c42548ec697918a93faef42f361a5919fa53b66bde7aa8bf0a770a9a), VR, null driver:**
 - `to_game.py` with keys only (no pad): title, offline pick, main menu, Fighting Ground, into a Luke vs Jamie fight
-  (`evidence\SF6VR6-12-0324j_training.jpg`).
+  (`evidence\SF6VR6-12-03\b24j_training.jpg`).
 - Control in the fight: `keepactive 0` then Esc: no pause menu; `keepactive 1` then Esc: Pause Menu opens
   (`b24k_control.jpg`). Pause -> Return to Mode Select -> main menu -> World Tour, all by keyboard, into the gym (`b24n*.jpg`).
 - NOT verified: the World Tour name box itself (RigB's save already has its avatar, so the game does not ask for a name), and
@@ -911,5 +911,5 @@ Same game build (Steam 25071972, exe 1.0.0.34). Build 25 dinput8 sha256 4891156c
 ## 2026-12-06: evidence clean-up
 
 Cited images now live in `evidence\SF6VR\keep` (paths above repointed). Every other capture cited in this file before
-2026-12-06 (wildcards, snapshot folders, b25_*.jpg except keep25_cu.jpg and keep\ls_diff.jpg) was deleted under RULES.md
+2026-12-06 (wildcards, snapshot folders, b25_*.jpg except keep\b25_cu.jpg and keep\ls_diff.jpg) was deleted under RULES.md
 "Cleaning up evidence"; the numbers and findings written here are the record. Log: `evidence\CLEANUP_LOG.md`.
