@@ -113,7 +113,7 @@ Results, VR, RigB fake headset 72 Hz, session state 5, Versus fight, eye images 
 - Snapshots (both eyes, PNG, game tick in the log): `evidence\SF6VR\2026-11-25\snapshots\snap_1795626020_*` (control, tick 64301 both),
   `snap_1795626041_*` (pacing, tick 65588 both), `snap_1795626517_*` and `snap_1795626537_*` (windowed, 800x600). Stereo by script
   (`stereo_check.py`): vertical offset 0.05 px mean, max 1 px; horizontal parallax all toward the left in the right eye, -4 to -60 px,
-  bigger for near objects. Side by side: `evidence\SF6VR\2026-11-25\SF6VR_feasibility_both_eyes.jpg`.
+  bigger for near objects. Side by side: `evidence\SF6VR\keep\SF6VR_feasibility_both_eyes.jpg`.
 - Not verified: input latency with pacing (input is still read once per tick, the extra pair only re-shows the tick with a new head pose),
   a real headset's pacing, Training mode (the runs were Versus vs CPU because the menu path landed there; same 60 fps lock), World Tour.
 
@@ -143,7 +143,7 @@ Results, VR, RigB fake headset 72 Hz, session state 5, Versus fight, eye images 
 
 ### OPEN: some stereo pairs show two different moments
 - 90 Hz, five snapshot pairs: four matched, `snap_1795653885` and `snap_1795653928` show the fighters at different poses in the two eyes
-  (`evidence\SF6VR\2026-11-25\pose90.jpg`, `SF6VR_build1_90hz_fight.jpg`), although the tick check logged the same tick for both eyes
+  (`evidence\SF6VR\keep\pose90.jpg`, `SF6VR_build1_90hz_fight.jpg`), although the tick check logged the same tick for both eyes
   and 0 mismatched pairs. So the tick check is not reading what each eye really shows (the game renders on its own thread with delay
   render on; the eye's parity and tick are read at present). Next: write the game tick into the eye image itself (a pixel stamp) and read it
   back from snapshots; test pacing off vs on, 72 vs 90, praydog's nightly as control.
@@ -151,7 +151,7 @@ Results, VR, RigB fake headset 72 Hz, session state 5, Versus fight, eye images 
   right tick, so the tick check itself is sound; the game's next tick (UpdateBehavior) does start while the render thread still draws the
   previous right eye. Added render sync (before each tick, wait until every eye started has been presented; 50 ms cap; lab `syncrender 0/1`):
   at 72 Hz about 13 to 160 ms waited per second, 72 pairs still held, no timeouts.
-- Snapshot series in a Versus fight, crops in `evidence\SF6VR\2026-11-25\pose_on.jpg`, `pose_off.jpg` (72 Hz) and `pose_on90.jpg`,
+- Snapshot series in a Versus fight, crops in `evidence\SF6VR\keep\pose_on.jpg`, `pose_off.jpg` (72 Hz) and `pose_on90.jpg`,
   `pose_off90.jpg` (90 Hz): 32 pairs, sync on and off, no visible mismatch. The 2 mismatched pairs of the earlier 90 Hz run are **not
   reproduced**; cause not proven. Render sync stays on as a precaution. Not verified in a real headset. `tools\pose_check.py` (patch
   matching) is too noisy to judge alone (5 to 17 percent unmatched on good pairs because of particles).
@@ -178,12 +178,12 @@ Results, VR, RigB fake headset 72 Hz, session state 5, Versus fight, eye images 
 - Cause: (1) his config.ini had no NormalWindowResolution line, so the mod changed nothing; (2) a race: the mod's startup thread asks the
   runtime for the eye size (slow while SteamVR starts) and the game reads config.ini about a second after start. When the game wins, it draws
   at its own size and the copy into the eye leaves a small picture top-left. Reproduced on RigB with the lab switch SF6VR_LAB_SKIP_EYESIZE
-  (`evidence\SF6VR\2026-11-26\skip_left.jpg`).
+  (`evidence\SF6VR\keep\skip_left.jpg`).
 - Tried and dropped: a CreateFileW hook to hold the game's read (the game's opens of config.ini never went through it: 0 seen); setting
   RenderConfig.set_NormalWindowResolution / set_WindowMode at run time (no resize follows).
 - Build 2 (dinput8 sha256 755dc89d..., commit after b0c3a2a0 on `build1`): the line is added when missing; the eye size of the last VR start
   (`reframework\data\sf6vr_eyesize.txt`) is written at once, then the runtime is asked and the file updated; if the game still asked
-  ResizeBuffers for another size, the menu opens with a red "restart the game once" notice (`evidence\SF6VR\2026-11-26\menu_notice.jpg`).
+  ResizeBuffers for another size, the menu opens with a red "restart the game once" notice (`evidence\SF6VR\keep\menu_notice.jpg`).
   RigB: start without line or cache, start from the cache, forced lost race: all as expected. Handed to RigA 2026-11-26 (deployed).
 
 
@@ -214,7 +214,7 @@ Results, VR, RigB fake headset 72 Hz, session state 5, Versus fight, eye images 
   bottom, which looked like an offset right and down and clipping. Pimax view (EYEVIEW): left eye -47.56/+43.56, up/down +-41.56 deg, IPD 64 mm.
 - Build 5 (dinput8 sha256 8c06f851..., deployed 2026-11-27): no forced swap chain size; when the picture is not the eye size it is
   stretched to the eye (sprite batch into an eye-size texture). RigB: 3000x2608 picture stretched to 3431x2983, whole and centered
-  (`evidence\SF6VR\2026-11-27\stretch_left.jpg`). Note: this RigB test ran while Steve was starting SF6 on RigA; closed at once.
+  (`evidence\SF6VR\keep\stretch_left.jpg`). Note: this RigB test ran while Steve was starting SF6 on RigA; closed at once.
 - Open: smooth motion at 72 Hz (60 ticks: some moments shown twice; Pimax can't do 120); HUD tilting with head movement (praydog's world
   UI plane tied to the game camera); asked Steve whether his Pimax has 60 Hz.
 
@@ -301,7 +301,7 @@ skinning is prepared (UpdateMotion / LateUpdateBehavior / PrepareRendering) and 
 - **On a held tick the fighters repeat the last frame exactly** (`mtrace`: root x and joint 30 world position identical to the previous
   tick, every 6th tick). Fighters: `esf021v00` (151 joints) and `esf002v00` (148 joints) in this match (Luke vs Jamie).
 - **Bone writes inside the tick render:** writing joint local positions in `UpdateMotion` (post) shows in the picture: with the fight
-  frozen (`hold ... 1`) and the first two joints raised 0.6 m both fighters render raised (`evidence\SF6VR\2026-11-28\lift\frozen.jpg`
+  frozen (`hold ... 1`) and the first two joints raised 0.6 m both fighters render raised (`evidence\SF6VR\keep\frozen.jpg`
   vs `frozen_lift.jpg`). So option 2's in-between pose is feasible without touching the render chain.
 - Half-step extrapolation on held ticks (Lua, per joint: pos + (pos - prev) * 0.5, rotation nlerp the same way): runs, 72 pairs held,
   about 1 ms per tick in Lua for both fighters (C++ will be far less). Not yet judged visually; root GameObject position not yet blended.
@@ -321,7 +321,7 @@ skinning is prepared (UpdateMotion / LateUpdateBehavior / PrepareRendering) and 
   up to 0.67 frame (11 ms) timing error; only the held tick was fixed.
 - Build 7: every tick poses the fighters at the tick's real time, t = 1 + credit fraction along prev -> cur (Predict) or t = fraction
   (Blend, one fight frame late). Menu Smooth motion Off / Predict / Blend; lab `smoothmode 1/2`. RigB fakehz 72: Predict 136 poses/s,
-  Blend 144/s, 0.017 ms each, 60.0 fight frames, 72.0 pairs; snapshots normal (`evidence\SF6VR\2026-11-28\b7\sheet.jpg`).
+  Blend 144/s, 0.017 ms each, 60.0 fight frames, 72.0 pairs; snapshots normal (`evidence\SF6VR\keep\b7_sheet.jpg`).
   dinput8 sha256 70008669..., mod branch build6 commit f14d85bc. Handed to RigA (deployed).
 
 ## 2026-11-28 ~00:00: right eye draws the fighters from another tick (Steve's "eye swim", build 7 report)
@@ -331,7 +331,7 @@ skinning is prepared (UpdateMotion / LateUpdateBehavior / PrepareRendering) and 
 - Block match of snapshot pairs (`tools\eye_blocks.py`, DY=30): fight frozen (`hold app.BattleFlow.Update 1`): fighter blocks dx -30/-32,
   dy 0 (match). Fight moving: fighter blocks dx -48..-52 and dy up to 30 px while the background is dy 0. Same with smooth off (since build 1).
 - **Decisive test** (probe `interp 3`: fight frozen, fighters' first two joints raised 0.6 m on every other tick only): in every snapshot
-  pair except a few, one eye shows them raised and the other not (`evidence\SF6VR\2026-11-28\alt\base_sheet.jpg`, `tools\vest_y.py`).
+  pair except a few, one eye shows them raised and the other not (`evidence\SF6VR\keep\alt_base_sheet.jpg`, `tools\vest_y.py`).
   **The right eye's pass draws the fighters' skinned pose from a different game tick than the left eye.** Not yet known which eye is stale.
 - Right-eye chain (praydog's synchronized pass, after removals, 11 steps): BeginRendering, RenderGUI, RenderLandscape, UploadEffect,
   UpdatePrimitiveGUI, UpdatePrimitive, EndUpdatePrimitive, EndUpdatePrimitiveGUI, GUIPostPrimitiveRender, UpdateMame, EndRendering.
@@ -424,7 +424,7 @@ skinning is prepared (UpdateMotion / LateUpdateBehavior / PrepareRendering) and 
   c_bg_0/c_damage_0/c_vital_0 rot (50, 37, 0), drive gauge parts the same, slashes (35, -35). The flat game draws them with the GUI's
   own perspective (via.gui.View has VanishingPoint); as praydog's world plane they are seen with real perspective, so the bars form a
   V and the drive gauge is edge-on. Setting X/Y rotations to 0 (probe `flat`) levels them but mirrors the P2 name. Fix: scale the world
-  GUI plane's depth to 0.001 (`hudz 0.001`): bars level, drive gauges visible, text not mirrored (`evidence\SF6VR\2026-11-29\z_sheet.jpg`).
+  GUI plane's depth to 0.001 (`hudz 0.001`): bars level, drive gauges visible, text not mirrored (`evidence\SF6VR\keep\z_sheet.jpg`).
   Every GUI is on the same plane (guimat: same position and scale for all), so this applies to menus too. Build 10 default.
 - **Issue 4 (crosshatch):** praydog forces TAA off (VR_ForceAntiAliasing). SF6 dithers skin, cloth and shadows; with TAA on the grid
   is gone (`taa_cmp.jpg`: top off, bottom on), stereo check 38 patches dy 0, 72 pairs a second, no ghosting seen in two moving shots.
@@ -520,7 +520,7 @@ skinning is prepared (UpdateMotion / LateUpdateBehavior / PrepareRendering) and 
   drawn on the monitor (log line VR DID NOT START). Failure path NOT verified: pointing XR_RUNTIME_JSON at a missing file did not
   fail (the loader fell back to the registry runtime and VR started).
 - VR DID NOT START notice VERIFIED (2026-11-29 20:44): a launch hit "Could not create openxr instance: -2" by itself; the monitor
-  showed the notice with the error (`evidence\SF6VR\2026-11-29\204406_ssflat.png`; REFramework's own small black window covers
+  showed the notice with the error (`evidence\SF6VR\keep\204406_ssflat.png`; REFramework's own small black window covers
   the first words of the title, to fix by moving the notice down).
 - Screen shake: SF6's options live in the managed singleton app.OptionManager, field ValueDataList (List of
   app.Option.OptionValueData: TypeId, Value, SubValue). TypeId names are the enum app.Option.ValueType; screen shake is
@@ -690,7 +690,7 @@ Same game build (Steam 25071972, exe 1.0.0.34). Steve said "go ahead with v1.02"
   Setting `world_pacing` (menu GENERAL "Outside fights": Headset rate / 60 a second), lab `worldpace 0|1`. Log `PACING outside fights`,
   `FIGHT started / over`. PERF line now ends with `repeated pairs N/s, pacing <mode>` (judder counter).
 - "Limit World Tour Battles to 30 FPS" = app.OptionManager TypeId 742: **Value 1 = Off, 0 = On** (seen in the game's own Options >
-  Graphics > Basic Graphic Settings: value 0 showed On, value 1 showed Off; `evidence\SF6VR\2026-12-01\h_opt3d.jpg`, `h_opt4d.jpg`).
+  Graphics > Basic Graphic Settings: value 0 showed On, value 1 showed Off; `evidence\SF6VR\keep\h_opt3d.jpg`, `h_opt4d.jpg`).
   RigB's account had 1 (Off). Setting `wt_battle_limit` (menu GRAPHICS "World Tour fights 30 FPS": Off / Game setting), default Off =
   the mod holds 742 at 1, checked once a second (log `WT30`), lab `wt30 0|1`. The first lab build wrongly held 0 (On); fixed before hand-off.
 
@@ -853,7 +853,7 @@ render 4848x4216; CPU frame time avg 16.2 ms, GPU 10.5 ms, 10043 of 39574 frames
   36 ticks a second can earn 1.67 frames a tick. Log `[SF6VR] CATCHUP on: extra fight updates N/s (fight frames N/s in all)`
   every 5 s next to the SMOOTH line. NOT verified: whether calling BattleFlow.Update twice in one tick is safe (re-entry
   through HookManager, fight state, animation), and how it looks.
-- Gym "flicker and light issues": Steve's snapshots `evidence\SF6VR\2026-12-04\snap_1796431534_pair.jpg` (gym, looking at
+- Gym "flicker and light issues": Steve's snapshots `evidence\SF6VR\keep\snap_1796431534_pair.jpg` (gym, looking at
   the windows: a big white glare around the window light, larger and placed differently in each eye) and
   `snap_1796431638_pair.jpg` (gym fight: lighting looks the same in both eyes; the extra ceiling lamp in the right eye is only
   its wider view to the right). REFramework already turns volumetrics (TransparentBufferQuality NONE, logged) and lens flares
@@ -907,3 +907,9 @@ Same game build (Steam 25071972, exe 1.0.0.34). Build 25 dinput8 sha256 4891156c
   (near objects shift more), both eyes from one tick (pairs with eyes from different ticks 0 in every SF6LAB line).
 - Handed to RigA as build 25 (receipt deployed 2026-12-05 00:01). A second hand-off of the same files followed by mistake with
   the note "x" (same sha256, deployed 00:01:30); nothing changed on RigA from it.
+
+## 2026-12-06: evidence clean-up
+
+Cited images now live in `evidence\SF6VR\keep` (paths above repointed). Every other capture cited in this file before
+2026-12-06 (wildcards, snapshot folders, b25_*.jpg except keep25_cu.jpg and keep\ls_diff.jpg) was deleted under RULES.md
+"Cleaning up evidence"; the numbers and findings written here are the record. Log: `evidence\CLEANUP_LOG.md`.

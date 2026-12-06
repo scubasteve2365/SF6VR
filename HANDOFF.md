@@ -10,6 +10,11 @@
 - Not done: starting a Metro City street fight by script (R did nothing). Smooth motion finds 0 fighters in World Tour fights,
   so held frames at 72 are not filled there: next candidate fix.
 - RigB released, SteamVR closed.
+- **Evidence (2026-12-06, purge-when-used rule):** `evidence\SF6VR` is 0.1 GB (was 11.5 GB): logs, crash dumps, fpsVR json and
+  `evidence\SF6VR\keep` (15 cited images, 2.3 MB). The 25 GB of lab snapshots in the game folder on E: were deleted. Lab tools
+  now move snapshots into `evidence\SF6VR\<date>\snapshots`; the mod itself still saves player snapshots in the game folder
+  (`reframework\data\snapshots`), which is right for players. Captures cited before 2026-12-06 by wildcard or folder (for
+  example `2026-11-25\snapshots\snap_1795626020_*`, `2026-11-27\riga_*_snap_*`) are deleted; their findings are in RE_NOTES.md.
 
 ## Earlier (2026-12-05, about 01:30 UTC)
 
