@@ -913,3 +913,29 @@ Same game build (Steam 25071972, exe 1.0.0.34). Build 25 dinput8 sha256 4891156c
 Cited images now live in `evidence\SF6VR\keep` (paths above repointed). Every other capture cited in this file before
 2026-12-06 (wildcards, snapshot folders, b25_*.jpg except keep\b25_cu.jpg and keep\ls_diff.jpg) was deleted under RULES.md
 "Cleaning up evidence"; the numbers and findings written here are the record. Log: `evidence\CLEANUP_LOG.md`.
+
+## 2026-12-06: Steve's build 25 run on RigA (World Tour, Metro City)
+
+RigA, Pimax Dream Air, 72 Hz, SteamVR 2.19.6, RTX 5090, Core Ultra 9 285K. Log
+`evidence\SF6VR\2026-12-06\riga_20261206_160347_re2_framework_log.txt` (session 11:14:20 to 11:19:40 RigA time), fpsVR
+`evidence\SF6VR\2026-12-06\fpsvr\History_1796555680.json` (11:14:40 to 11:19:45, AppKey 1364780). Steve: the fight felt like
+normal speed but about 40 fps; World Tour still performs poorly.
+
+| Part of the run | Pairs a second | Fight frames a second | Catch-up extra updates a second |
+|---|---|---|---|
+| Menus at start | 64-72 | - | - |
+| Metro City walking (11:15:40 to 11:17:35) | 40.4-46.5, mostly 45 | - | - |
+| Street fight (11:17:40 to 11:19:15, 19 windows) | 44.5-45.9 | **59.9-60.1** | 14.0-15.3 |
+| Build 24 run, for comparison (2026-12-04) | walking 43-55, fight 36-43 | fight 32-43 | - |
+
+- Catch-up worked for a whole street fight on RigA: 60 fight frames a second at 45 ticks. Still 0 held, and `0 fighters, poses
+  0.0/s` in every SMOOTH line: smooth motion does not see World Tour fighters (same as RigB).
+- fpsVR over the session: 21487 frames, 9200 reprojected (43 %), dropped 0; average app CPU 21.5 ms, GPU 14.5 ms (budget 13.9).
+  Build 24 run: CPU 16.2 ms, GPU 10.5 ms, 25 % reprojected, but that run also held the 65-71 gym; this one is almost all Metro City.
+- Late pairs about 110 per 5 s in Metro City; GPU interval per pair = pair interval (22 ms): render-side CPU bound as on
+  2026-12-01, not GPU bound.
+- Mod's own main-thread cost in Metro City: EYESYNC lists 7330-7390 meshes, 1.77-1.84 ms a tick (sync 0.04 ms a pass). In
+  the menus it was 0.01 ms. Unknown whether the main thread or the render thread is the limit, so the gain from trimming it is
+  0 to about 8 %.
+- Not logged: the game's NPCs option (NPCNum 785) and the other graphics options. No crash, no errors except three "Failed to
+  get primary camera" at start (normal during loading). REFramework's own menu opened for 2 s at start and closed (FWMENU).
