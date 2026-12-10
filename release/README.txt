@@ -1,4 +1,4 @@
-STREET FIGHTER 6 VR  v1.0.2
+STREET FIGHTER 6 VR  v1.0.3
 ===========================
 
 Play Street Fighter 6 offline in your VR headset: full 3D (both eyes drawn from the same moment), the HUD fixed
@@ -59,6 +59,9 @@ GENERAL
   Smooth motion       Predict (default), Blend or Off: how the fighters are drawn between the game's 60 frames.
   Outside fights      Headset rate (default): in World Tour and the menus the game runs at your headset's rate.
                       60 a second: the v1.0 behaviour (some pictures shown twice, slower in World Tour).
+  Slow fights         Catch up (default): when the game runs below 60 frames a second (World Tour street fights
+                      on many PCs), the fight takes an extra step now and then so it still plays at normal speed.
+                      Off: the fight plays in slow motion when the game drops below 60 (the v1.0.2 behaviour).
 GRAPHICS
   Resolution          Picture sharpness per eye, in percent of what your headset asks for. Next launch.
   Screen filter       Off (default): the game's gray brush-stroke filter after a win is not drawn.
@@ -92,8 +95,9 @@ PERFORMANCE TIPS
   "Fixed" or set the limit to your headset's refresh rate, not Auto.
 - Resolution in the mod menu is the setting that matters most. The game's quality settings change little.
 - The fight logic always runs at 60 frames a second, whatever your headset's rate.
-- World Tour is heavy on the CPU in VR (every eye is drawn in full). Setting NPCs to Few in the game's
-  Graphics options may help in Metro City.
+- World Tour is heavy on the CPU in VR (every eye is drawn in full). On a fast PC (RTX 5090, Core Ultra 9)
+  Metro City runs at about 45 frames a second at 72 Hz. Fights there still play at normal speed (Slow fights:
+  Catch up). Set NPCs to Few in the game's Graphics options.
 
 
 KNOWN ISSUES
@@ -101,6 +105,7 @@ KNOWN ISSUES
 - Leaves on some stages (for example the cherry trees on Genbu Temple) shimmer between the eyes.
 - Some background props (signs, cars) have low resolution textures; they are like that in the game.
 - World Tour runs below the headset rate on many PCs (see the performance tips). Battle Hub is online, so it is blocked.
+- The game's light shafts (sun rays through windows) are hidden in VR, because they were drawn differently in each eye.
 
 
 REPORTING A PROBLEM

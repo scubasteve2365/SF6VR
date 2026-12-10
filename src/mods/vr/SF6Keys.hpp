@@ -14,6 +14,7 @@ inline std::atomic<int> cmd_rawkbd{-1};     // lab "rawkbd f": register raw inpu
 inline std::atomic<bool> rawfix{false};
 inline std::atomic<bool> keep_active{true}; // lab "keepactive 0|1": keep via.Application Active on in VR while the game window is in front
 inline std::atomic<uint64_t> act_on{0}, act_off{0}, actapp_on{0}, actapp_off{0}, setfocus{0}, killfocus{0}, ncact_on{0}, ncact_off{0}, msgs{0};
+inline std::atomic<bool> lab{false}; // v1.0.3: true only with sf6vr_lab_enable.txt (RigB); the ACTPROBE/KEYPROBE lines log only then
 inline std::atomic<bool> noinactive{false}; // lab "noinactive 0|1": keep WM_ACTIVATE inactive, WM_ACTIVATEAPP false and WM_KILLFOCUS from the game    // lab "rawfix 0|1": keep the raw input keyboard on the game window while VR runs    // lab "fwmenu 0|1" closes or opens REFramework's own menu
 inline std::atomic<uint64_t> passed{0}, dropped{0}, chars_passed{0}, chars_dropped{0}, guarded{0};
 // probe: how the game reads the keyboard

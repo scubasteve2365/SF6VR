@@ -21,7 +21,7 @@ The mod blocks the game's online features while it is installed. Capcom treats m
 
 ## Install
 
-1. Download `SF6VR_v1.0.2.zip` from the [releases page](https://github.com/scubasteve2365/SF6VR/releases/latest) and extract the whole zip anywhere.
+1. Download `SF6VR_v1.0.3.zip` from the [releases page](https://github.com/scubasteve2365/SF6VR/releases/latest) and extract the whole zip anywhere.
 2. Double-click `SF6VR_install.bat` and type `1`. It finds Street Fighter 6 through Steam, backs up any file it replaces, copies the mod's files and checks them.
 3. Start SteamVR (Pimax and other SteamVR headsets) or Virtual Desktop (Quest) and wait until it is ready.
 4. Launch Street Fighter 6 from Steam.
@@ -36,8 +36,8 @@ Open or close: hold both thumbsticks in for half a second, or press Insert. Move
 
 | Tab | Settings |
 |---|---|
-| General | Recenter, Fighter size (30 to 400 %), Fight camera (Follow or Steady), Smooth motion |
-| Graphics | Resolution, Screen filter, Screen shake, Letterbox, Picture, Load VR baseline, Load best VR performance |
+| General | Recenter, Fighter size (30 to 400 %), Fight camera (Follow or Steady), Smooth motion, Outside fights, Slow fights |
+| Graphics | Resolution, Screen filter, Screen shake, World Tour fights 30 FPS, Letterbox, Picture, Load VR baseline, Load best VR performance |
 | HUD | Fixed or follows head, size and placement |
 | Mod menu | Click volume, size and placement |
 | Developer | Snapshot of both eyes for bug reports |
@@ -56,7 +56,8 @@ The full list with explanations is in `README.txt` inside the zip.
 
 - Leaves on some stages (for example the cherry trees on Genbu Temple) shimmer between the eyes.
 - Some background props have low resolution textures; they are like that in the game.
-- World Tour runs below the headset rate on many PCs: it is heavy on the CPU in VR. Setting NPCs to Few in the game's Graphics options may help. Battle Hub is online, so it is blocked.
+- World Tour runs below the headset rate on many PCs: it is heavy on the CPU in VR (about 45 frames a second in Metro City at 72 Hz on an RTX 5090 with a Core Ultra 9). Fights there still play at normal speed (General > Slow fights: Catch up). Set NPCs to Few in the game's Graphics options. Battle Hub is online, so it is blocked.
+- The game's light shafts (sun rays through windows) are hidden in VR, because they were drawn differently in each eye.
 
 ## Reporting a problem
 

@@ -2070,7 +2070,7 @@ void REFramework::draw_ui() {
                 using namespace sf6vr::keys;
                 static uint64_t s_last_act = ~0ull;
                 const uint64_t a = act_on + act_off + actapp_on + actapp_off + setfocus + killfocus + ncact_on + ncact_off;
-                if (a != s_last_act) {
+                if (a != s_last_act && sf6vr::keys::lab.load()) {
                     s_last_act = a;
                     spdlog::info("[SF6VR] ACTPROBE WM_ACTIVATE on {} off {}, WM_ACTIVATEAPP on {} off {}, WM_SETFOCUS {}, WM_KILLFOCUS {}, "
                         "WM_NCACTIVATE on {} off {}, all messages {}, noinactive {}", act_on.load(), act_off.load(), actapp_on.load(),
@@ -2083,12 +2083,12 @@ void REFramework::draw_ui() {
                     "menu {}, guard {}, foreground {}", p, cp, d, cd, g, m_draw_ui ? "open" : "closed", sf6vr::keys::guard.load() ? "on" : "off",
                     GetForegroundWindow() == m_wnd ? "game" : "other");
                 using namespace sf6vr::keys;
-                spdlog::info("[SF6VR] KEYPROBE dinput keyboard reads {} (with a key down {}, blocked {}), other dinput reads {}; raw input keyboard {}, "
+                if (lab.load()) spdlog::info("[SF6VR] KEYPROBE dinput keyboard reads {} (with a key down {}, blocked {}), other dinput reads {}; raw input keyboard {}, "
                     "mouse {}, background {}; active window {}, focus {}, iconic {}",
                     di_calls.load(), di_nonzero.load(), di_blocked.load(), di_other_calls.load(), raw_kbd.load(), raw_mouse.load(),
                     raw_kbd_sink.load(), GetActiveWindow() == m_wnd ? "game" : "other", GetFocus() == m_wnd ? "game" : "other", IsIconic(m_wnd) ? 1 : 0);
                 static bool s_rid_logged = false;
-                if (!s_rid_logged) {
+                if (!s_rid_logged && lab.load()) {
                     s_rid_logged = true;
                     UINT n = 0;
                     GetRegisteredRawInputDevices(nullptr, &n, sizeof(RAWINPUTDEVICE));

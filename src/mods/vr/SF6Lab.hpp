@@ -381,6 +381,7 @@ struct Lab {
             std::error_code e{};
             const bool on = std::filesystem::exists(data_dir() / "sf6vr_lab_enable.txt", e);
             spdlog::info("[SF6VR] LAB commands {}", on ? "ENABLED (sf6vr_lab_enable.txt present)" : "off (release default)");
+            sf6vr::keys::lab = on;
             return on;
         }();
         if (!s_lab_enabled) {
