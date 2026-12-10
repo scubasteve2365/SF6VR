@@ -1,5 +1,21 @@
 # SF6VR hand-off (RigB)
 
+## Now (2026-12-10, about 03:00 UTC): v1.0.3 released
+
+- Steve 2026-12-10 02:34 UTC: "ship up the changes weve made thus far". NPCs were already Few on RigA; no alternate eye ever;
+  deeper reversing of the render path not committed to yet (estimated 20-40 % in Metro City).
+- https://github.com/scubasteve2365/SF6VR/releases/tag/v1.0.3 (Latest). Zip SF6VR_v1.0.3.zip sha256
+  1f4362f53364fe97f0f98c01275b2feb06bc709a95952c96a96a1e12bfa9ccdc, dinput8 ce9f9dcc042cdcd191e6676b849db78af5c2f81c8a6a24a838a736feaa431927
+  (build 25 code + version v1.0.3 + ACTPROBE/KEYPROBE log lines only with sf6vr_lab_enable.txt). Tag v1.0.3 on build6 d9834512;
+  main moved up to it. Actions workflows still disabled_manually, no new runs. Public download sha256 checked with no login.
+  Release notes: release\RELEASE_NOTES_v1.0.3.md.
+- Checked on RigB: install from the zip (extracted to a path with an apostrophe, brackets and an ampersand) and uninstall put
+  the lab files back exactly; one launch with the lab file moved away: `VERSION SF6 VR v1.0.3`, `LAB commands off`, no
+  KEYPROBE lines, Versus fight 60 fight frames a second by the game's clock (RigB's SteamVR was at 144 Hz then: 91 pairs,
+  45.6 game ticks, catch-up 14 extra steps a second), eyes from one tick. Lab file restored.
+- Not done: the menu pictures in docs (General tab) still show the v1.0 rows.
+- Evidence: 0.1 GB.
+
 ## Now (2026-12-05, about 08:05 UTC)
 
 - **Build 25 is on RigA** (receipt deployed), sha256 4891156c3b5a25fef726ab7dfd2eb968683504144f00ff758af97e9af3119984,
